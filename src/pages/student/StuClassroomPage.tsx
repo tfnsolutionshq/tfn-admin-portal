@@ -10,15 +10,18 @@ export function StuClassroomPage() {
     <>
       <PageHeader
         title="Classroom"
-        sub={`${cohort.name} · announcements, Q&A and cohort discussions`}
+        sub={`${cohort.name} · ask questions and follow announcements.`}
       />
       <ProgSwitchChips
         activeEnrols={activeEnrols}
         currentId={cohort.id}
         onChange={setSelectedCohort}
       />
-      <ClassroomView cid={cohort.id} role="stu" />
+      <ClassroomView
+        cid={cohort.id}
+        role="stu"
+        note="Your facilitator and the academy team can read this classroom."
+      />
     </>
   );
 }
-

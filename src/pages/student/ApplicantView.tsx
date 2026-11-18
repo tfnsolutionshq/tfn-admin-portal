@@ -227,7 +227,6 @@ export function ApplicantView() {
                       value={codeInput}
                       onChange={(e) => setCodeInput(e.target.value)}
                       aria-label="Discount code"
-                      style={{ flex: 1 }}
                     />
                     <button type="button" className="btn btn-line btn-sm" onClick={handleApplyCode}>
                       Apply

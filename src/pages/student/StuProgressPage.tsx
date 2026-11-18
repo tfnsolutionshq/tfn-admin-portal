@@ -1,6 +1,14 @@
 import { useAuth } from '@/app/providers/AuthContext';
 import { usePlatformData } from '@/app/providers/PlatformDataContext';
-import { attPct, criteria, gradeOf, progressOf } from '@/data/selectors';
+import {
+  attPct,
+  criteria,
+  getStudent,
+  gradeOf,
+  itemTitle,
+  progTitle,
+  progressOf,
+} from '@/data/selectors';
 import { Ic } from '@/shared/components/Icon';
 import { DataTable } from '@/shared/components/ui/DataTable';
 import { KpiCard } from '@/shared/components/ui/KpiCard';
@@ -12,19 +20,32 @@ export function StuProgressPage() {
   const { ids } = useAuth();
   const { activeEnrols, cohort, setSelectedCohort } = useStudentCohort();
 
-  if (!cohort) return null;
+  const student = getStudent(db, ids.stu);
+  if (!cohort || !student) return null;
+
   const enrol = db.enrols.find((e) => e.sid === ids.stu && e.cohort === cohort.id);
   const pct = progressOf(db, ids.stu, cohort.id);
-  const att = attPct(db, ids.stu, cohort.id) || 85;
-  const avg = gradeOf(db, ids.stu, cohort.id) ?? 80;
-  const mods = db.content[cohort.id] || [];
+  const att = attPct(db, ids.stu, cohort.id) || 0;
+  const avg = gradeOf(db, ids.stu, cohort.id);
+  const mods = (db.content[cohort.id] || []).filter((m) => m.published);
   const doneSet = new Set(db.done[`${ids.stu}|${cohort.id}`] || []);
   const crit = enrol ? criteria(db, enrol) : null;
-  const subs = db.subs.filter((s) => s.sid === ids.stu && s.cohort === cohort.id && s.status === 'Graded');
+  const subs = db.subs.filter(
+    (s) => s.sid === ids.stu && s.cohort === cohort.id && s.status === 'Graded'
+  );
+  const ats = db.attempts.filter((a) => a.sid === ids.stu && a.cohort === cohort.id);
+  const gradeRows = [
+    ...subs.map((s) => ({ id: s.id, t: itemTitle(db, s.item), s: s.score ?? 0 })),
+    ...ats.map((a) => ({
+      id: a.id,
+      t: itemTitle(db, a.qz),
+      s: Math.round((a.score / a.total) * 100),
+    })),
+  ];
 
   return (
     <>
-      <PageHeader title="My progress" sub={cohort.name} />
+      <PageHeader title="My progress" sub={progTitle(db, cohort.prog)} />
       <ProgSwitchChips
         activeEnrols={activeEnrols}
         currentId={cohort.id}
@@ -32,70 +53,90 @@ export function StuProgressPage() {
       />
 
       <div className="kpis">
-        <KpiCard label="Completion" value={`${pct}%`} icon="trending-up" />
-        <KpiCard label="Attendance" value={`${att}%`} icon="calendar-days" tone="accent" />
-        <KpiCard label="Average grade" value={`${avg}%`} icon="award" />
+        <KpiCard label="Completion" value={`${pct}%`} sub="Of work due so far" icon="trending-up" />
         <KpiCard
-          label="Graded tasks"
-          value={subs.length}
-          icon="clipboard-check"
+          label="Attendance"
+          value={`${att}%`}
+          sub="Past sessions"
+          icon="users"
+          tone="accent"
+        />
+        <KpiCard
+          label="Average grade"
+          value={avg !== null ? `${avg}%` : '-'}
+          sub="Quizzes and assignments"
+          icon="award"
+        />
+        <KpiCard
+          label="Points"
+          value={student.points}
+          sub={`${student.streak} day streak`}
+          icon="trophy"
           tone="accent"
         />
       </div>
 
       <div className="cols c2">
         <Card title="Modules">
-          {mods.map((m) => {
-            const done = m.items.filter((it) => doneSet.has(it.id)).length;
-            const mp = m.items.length ? Math.round((done / m.items.length) * 100) : 0;
+          {mods.map((m, i) => {
+            const dn = m.items.filter((it) => doneSet.has(it.id)).length;
             return (
               <div key={m.id} className="mrow">
+                <span className="mi">{i + 1}</span>
                 <div>
-                  <b>
-                    Week {m.week}: {m.title}
-                  </b>
-                  <Bar pct={mp} />
+                  <b>{m.title}</b>
+                  <Bar pct={m.items.length ? (dn / m.items.length) * 100 : 0} />
                 </div>
                 <small>
-                  {done} / {m.items.length}
+                  {dn}/{m.items.length}
                 </small>
               </div>
             );
           })}
         </Card>
 
-        <Card title="Certificate criteria">
-          {crit && (
-            <ul className="crit">
-              {crit.checks.map(([label, val, req, ok]) => (
-                <li key={label} className={ok ? 'ok' : ''}>
-                  <Ic name="circle-check" />
-                  <div>
-                    <b>{label}</b>
-                    <small>
-                      {val}% (minimum {req}%)
-                    </small>
+        <div>
+          <Card title="Certificate requirements">
+            {crit && (
+              <>
+                <ul className="crit">
+                  {crit.checks.map(([label, val, req, ok]) => (
+                    <li key={label} className={ok ? 'ok' : ''}>
+                      <Ic name={ok ? 'circle-check' : 'clock'} />
+                      <span>
+                        <b>{label}</b>
+                        <small>
+                          {val}% of {req}% needed
+                        </small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {crit.ok && (
+                  <div className="callout ok">
+                    <Ic name="badge-check" />
+                    <span>
+                      You meet the requirements. Your facilitator can recommend your certificate.
+                    </span>
                   </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
+                )}
+              </>
+            )}
+          </Card>
 
-      <Card title="Grades">
-        <DataTable
-          rows={subs}
-          rowKey={(s) => s.id}
-          emptyTitle="No graded work yet"
-          cols={[
-            { header: 'Submission', render: (s) => <b>{s.text.slice(0, 60)}</b> },
-            { header: 'Score', render: (s) => `${s.score} / ${s.max}` },
-            { header: 'Feedback', render: (s) => s.feedback || '-' },
-          ]}
-        />
-      </Card>
+          <Card title="Grades">
+            <DataTable
+              rows={gradeRows}
+              rowKey={(r) => r.id}
+              emptyTitle="No grades yet"
+              cols={[
+                { header: 'Work', render: (r) => r.t },
+                { header: 'Score', render: (r) => <b>{r.s}</b> },
+              ]}
+            />
+          </Card>
+        </div>
+      </div>
     </>
   );
 }
-

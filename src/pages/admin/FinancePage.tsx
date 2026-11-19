@@ -416,6 +416,7 @@ export function FinancePage() {
               cols={[
                 {
                   header: 'Payment',
+                  className: 'nowrap',
                   render: (p) => (
                     <>
                       <b>{p.id}</b>
@@ -425,11 +426,13 @@ export function FinancePage() {
                 },
                 {
                   header: 'Student',
+                  className: 'nowrap',
                   render: (p) => getStudent(db, p.sid)?.name || p.sid,
                 },
-                { header: 'Programme', render: (p) => progTitle(db, p.prog) },
+                { header: 'Programme', className: 'nowrap', render: (p) => progTitle(db, p.prog) },
                 {
                   header: 'Amount',
+                  className: 'nowrap',
                   render: (p) => (
                     <>
                       <b>{ngn(p.amount)}</b>
@@ -441,9 +444,9 @@ export function FinancePage() {
                     </>
                   ),
                 },
-                { header: 'Method', render: (p) => p.method },
-                { header: 'Status', render: (p) => <Pill status={p.status} /> },
-                { header: 'Date', render: (p) => fD(p.at) },
+                { header: 'Method', className: 'nowrap', render: (p) => p.method },
+                { header: 'Status', className: 'nowrap', render: (p) => <Pill status={p.status} /> },
+                { header: 'Date', className: 'nowrap', render: (p) => fD(p.at) },
                 {
                   header: '',
                   className: 'ra',
@@ -521,9 +524,10 @@ export function FinancePage() {
               rows={db.discounts}
               rowKey={(d) => d.code}
               cols={[
-                { header: 'Code', render: (d) => <b>{d.code}</b> },
+                { header: 'Code', className: 'nowrap', render: (d) => <b>{d.code}</b> },
                 {
                   header: 'Purpose',
+                  className: 'nowrap',
                   render: (d) =>
                     d.type === 'scholarship' ? (
                       <>
@@ -537,16 +541,18 @@ export function FinancePage() {
                       <span className="pl mute">Campaign</span>
                     ),
                 },
-                { header: 'Offer', render: (d) => d.label },
+                { header: 'Offer', className: 'col-offer', render: (d) => d.label },
                 {
                   header: 'Used',
+                  className: 'nowrap',
                   render: (d) => (d.limit ? `${d.uses} of ${d.limit}` : d.uses),
                 },
                 {
                   header: 'Expires',
+                  className: 'nowrap',
                   render: (d) => (d.expires ? fD(d.expires) : 'Never'),
                 },
-                { header: 'Status', render: (d) => <Pill status={d.status} /> },
+                { header: 'Status', className: 'nowrap', render: (d) => <Pill status={d.status} /> },
                 {
                   header: '',
                   className: 'ra',

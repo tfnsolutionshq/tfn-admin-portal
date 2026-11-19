@@ -385,22 +385,23 @@ export function HubPage() {
                     </>
                   ),
                 },
-                { header: 'Space', render: (b) => spaceName(b.space) },
+                { header: 'Space', className: 'nowrap', render: (b) => spaceName(b.space) },
                 {
                   header: 'When',
+                  className: 'col-when',
                   render: (b) => (
                     <>
-                      {fD(b.start)}
-                      <small className="sub">
+                      <div className="nowrap">{fD(b.start)}</div>
+                      <small className="sub nowrap">
                         {fT(b.start)} to {fT(b.end)}
                       </small>
                     </>
                   ),
                 },
-                { header: 'Plan', render: (b) => b.plan },
-                { header: 'Guests', render: (b) => b.guests },
-                { header: 'Amount', render: (b) => ngn(b.amount) },
-                { header: 'Status', render: (b) => <Pill status={b.status} /> },
+                { header: 'Plan', className: 'nowrap', render: (b) => b.plan },
+                { header: 'Guests', className: 'c nowrap', render: (b) => b.guests },
+                { header: 'Amount', className: 'nowrap', render: (b) => ngn(b.amount) },
+                { header: 'Status', className: 'nowrap', render: (b) => <Pill status={b.status} /> },
                 {
                   header: '',
                   className: 'ra',

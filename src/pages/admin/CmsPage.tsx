@@ -322,6 +322,7 @@ export function CmsPage() {
   const cols: TableCol<CmsItem>[] = [
     {
       header: col.fields[0][1],
+      className: 'col-title',
       render: (i) => (
         <div className="pc">
           {hasPhoto && (i.photo ? <img src={i.photo} alt="" className="cms-thumb" /> : <Av name={i.title} size={36} />)}
@@ -335,11 +336,12 @@ export function CmsPage() {
         </div>
       ),
     },
-    { header: col.fields[1][1], render: (i) => i.cat },
+    { header: col.fields[1][1], className: 'nowrap', render: (i) => i.cat },
     ...(tab === 'talent'
       ? [
           {
             header: 'Student consent',
+            className: 'nowrap',
             render: (i: CmsItem) =>
               i.consent === false ? (
                 <span className="pl bad">Missing</span>
@@ -353,6 +355,7 @@ export function CmsPage() {
       ? [
           {
             header: 'Video',
+            className: 'nowrap',
             render: (i: CmsItem) =>
               i.videoFile ? (
                 <span className="pl ok">
@@ -365,7 +368,7 @@ export function CmsPage() {
           },
         ]
       : []),
-    { header: 'Status', render: (i) => <Pill status={i.status} /> },
+    { header: 'Status', className: 'nowrap', render: (i) => <Pill status={i.status} /> },
     {
       header: '',
       className: 'ra',

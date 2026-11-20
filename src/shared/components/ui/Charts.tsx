@@ -1,6 +1,7 @@
 import {
   Bar,
   BarChart as RechartsBarChart,
+  CartesianGrid,
   Cell,
   LabelList,
   Pie,
@@ -34,9 +35,10 @@ export function BarChart({
   }));
 
   return (
-    <div style={{ width: '100%', height: height + 36 }} aria-label={label}>
+    <div style={{ width: '100%', height: height + 44 }} aria-label={label}>
       <ResponsiveContainer width="100%" height="100%">
-        <RechartsBarChart data={chartData} margin={{ top: 22, right: 8, left: 8, bottom: 4 }}>
+        <RechartsBarChart data={chartData} margin={{ top: 28, right: 8, left: 8, bottom: 4 }}>
+          <CartesianGrid vertical={false} stroke="var(--line)" />
           <XAxis
             dataKey="name"
             axisLine={false}
@@ -103,7 +105,7 @@ export function DonutChart({ data }: { data: DonutDatum[] }) {
   );
 }
 
-export function HorizontalBars({ data }: { data: { l: string; v: number }[] }) {
+export function HorizontalBars({ data }: { data: { l: string; v: number; t?: string }[] }) {
   const max = Math.max(...data.map((d) => d.v), 1);
   return (
     <div className="hbars">
@@ -113,7 +115,7 @@ export function HorizontalBars({ data }: { data: { l: string; v: number }[] }) {
           <span className="bar">
             <i style={{ width: `${Math.round((d.v / max) * 100)}%` }} />
           </span>
-          <b>{d.v}</b>
+          <b>{d.t ?? d.v}</b>
         </div>
       ))}
     </div>

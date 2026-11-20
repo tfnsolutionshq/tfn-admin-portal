@@ -149,15 +149,18 @@ export function Shell({
       ];
     }
     const mode = stuMode(db, currentId);
-    if (mode === 'applicant') {
-      return [{ items: [{ k: 'today', l: 'Application', ic: 'graduation-cap' }] }];
-    }
-    if (mode === 'waiting') {
+    if (mode === 'applicant' || mode === 'waiting') {
       return [
         {
           items: [
-            { k: 'today', l: 'Status', ic: 'clock' },
+            {
+              k: 'today',
+              l: mode === 'applicant' ? 'My application' : 'My status',
+              ic: 'layout-dashboard',
+            },
             { k: 'payments', l: 'Payments', ic: 'wallet' },
+            { k: 'certificates', l: 'Certificates', ic: 'badge-check' },
+            { k: 'profile', l: 'Profile', ic: 'user' },
           ],
         },
       ];

@@ -1,78 +1,112 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthContext';
+import { useOverlay } from '@/app/providers/OverlayContext';
 import { usePlatformData } from '@/app/providers/PlatformDataContext';
 import { useToast } from '@/app/providers/ToastContext';
 import {
+  atRisk,
   cohortsOfFac,
-  getCohort,
+  enrolledCount,
   getFac,
   getStudent,
-  progTitle,
-  rosterOf,
+  itemTitle,
+  pctOf,
   toGrade,
 } from '@/data/selectors';
+import { Ic } from '@/shared/components/Icon';
 import { SessionCard } from '@/shared/components/SessionCard';
 import { Av } from '@/shared/components/ui/Avatar';
 import { DataTable } from '@/shared/components/ui/DataTable';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { KpiCard } from '@/shared/components/ui/KpiCard';
-import { Bar, Card, PageHeader } from '@/shared/components/ui/PageHeader';
-import { Pill } from '@/shared/components/ui/StatusPill';
+import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { ago } from '@/shared/utils/format';
+import { GradeDrawer } from './FacGradingPage';
+import { NewSessionModal } from './FacSchedulePage';
 
 export function FacTodayPage() {
-  const { db } = usePlatformData();
+  const { db, logAct } = usePlatformData();
   const { ids } = useAuth();
+  const { openModal, openDrawer } = useOverlay();
   const { toast } = useToast();
 
   const fid = ids.fac;
   const fac = getFac(db, fid) || db.facs[0];
-  const cohorts = cohortsOfFac(db, fid);
-  const cids = new Set(cohorts.map((c) => c.id));
+  const cs = cohortsOfFac(db, fid);
+  const cids = new Set(cs.map((c) => c.id));
   const upcoming = db.sessions
     .filter((s) => cids.has(s.cohort) && !s.past)
-    .sort((a, b) => a.start.getTime() - b.start.getTime())
-    .slice(0, 4);
-  const subs = toGrade(db, fid);
-  const totalStudents = cohorts.reduce((a, c) => a + rosterOf(db, c.id).length, 0);
-  const atRisk = cohorts
-    .filter((c) => c.status === 'Running')
-    .flatMap((c) =>
-      rosterOf(db, c.id)
-        .filter((e) => e.progress < 30)
-        .map((e) => ({ ...e, cohortName: c.name }))
-    )
-    .slice(0, 4);
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+  const now = Date.now();
+  const wk = upcoming.filter((s) => s.start.getTime() - now < 7 * 86400000).length;
+  const queue = toGrade(db, fid);
+  const students = cs.reduce((a, c) => a + enrolledCount(db, c), 0);
+  const risk = cs.flatMap((c) => atRisk(db, c.id).map((e) => ({ ...e, c })));
 
   return (
     <>
       <PageHeader
-        title={`Hello, ${fac.name.split(' ')[0]}`}
-        sub="Your upcoming sessions, submissions to grade and students who may need a nudge."
+        title={`Good day, ${fac.name.split(' ')[0]}`}
+        sub="Your cohorts, sessions and grading at a glance."
+        actions={
+          <button
+            type="button"
+            className="btn btn-brand btn-sm"
+            onClick={() => openModal('Schedule a session', () => <NewSessionModal />)}
+          >
+            <Ic name="plus" />
+            Schedule a session
+          </button>
+        }
       />
 
       <div className="kpis">
-        <KpiCard label="My cohorts" value={cohorts.length} icon="layers" />
-        <KpiCard label="Students" value={totalStudents} icon="users" tone="accent" />
-        <KpiCard label="To grade" value={subs.length} icon="clipboard-check" />
-        <KpiCard label="Upcoming sessions" value={upcoming.length} icon="calendar-days" tone="accent" />
+        <KpiCard label="Cohorts" value={cs.length} sub="You are assigned to" icon="layers" />
+        <KpiCard
+          label="Students"
+          value={students}
+          sub="Across your cohorts"
+          icon="users"
+          tone="accent"
+        />
+        <KpiCard
+          label="Sessions this week"
+          value={wk}
+          sub="Scheduled"
+          icon="calendar-days"
+        />
+        <KpiCard
+          label="To grade"
+          value={queue.length}
+          sub="Waiting for you"
+          icon="clipboard-check"
+          tone="accent"
+        />
       </div>
 
       <div className="cols c21">
         <div>
           <Card title="Upcoming sessions" right={<Link to="/fac/schedule">Full schedule</Link>}>
             {upcoming.length ? (
-              upcoming.map((s) => <SessionCard key={s.id} session={s} showCohort />)
+              upcoming.slice(0, 4).map((s) => <SessionCard key={s.id} session={s} showCohort />)
             ) : (
-              <EmptyState title="No upcoming sessions" icon="calendar-days" />
+              <EmptyState
+                title="No sessions scheduled"
+                text="Schedule your next class."
+                icon="calendar-days"
+              />
             )}
           </Card>
 
           <Card title="Needs grading" right={<Link to="/fac/grading">Open queue</Link>}>
             <DataTable
-              rows={subs.slice(0, 5)}
+              rows={queue.slice(0, 5)}
               rowKey={(s) => s.id}
-              emptyTitle="Nothing waiting to grade"
+              onRowClick={(s) =>
+                openDrawer('Grade submission', () => <GradeDrawer subId={s.id} />)
+              }
+              emptyTitle="Nothing to grade"
+              emptyText="New submissions appear here."
               emptyIcon="circle-check"
               cols={[
                 {
@@ -80,8 +114,8 @@ export function FacTodayPage() {
                   render: (s) => getStudent(db, s.sid)?.name || s.sid,
                 },
                 {
-                  header: 'Cohort',
-                  render: (s) => getCohort(db, s.cohort)?.name || s.cohort,
+                  header: 'Work',
+                  render: (s) => itemTitle(db, s.item),
                 },
                 { header: 'Submitted', render: (s) => ago(s.at) },
               ]}
@@ -90,22 +124,25 @@ export function FacTodayPage() {
         </div>
 
         <div>
-          <Card title="Students to check on">
-            {atRisk.length ? (
+          <Card title="Students who may need support">
+            {risk.length ? (
               <ul className="feed">
-                {atRisk.map((r) => (
-                  <li key={r.id}>
-                    <Av name={r.s.name} size={32} />
+                {risk.slice(0, 6).map((e) => (
+                  <li key={e.id}>
+                    <Av name={e.s.name} size={30} />
                     <span>
-                      <b>{r.s.name}</b>
+                      <b>{e.s.name}</b>
                       <small>
-                        {r.cohortName} · {r.progress}% progress
+                        {pctOf(db, e, e.c.id)}% complete · active {ago(e.last)}
                       </small>
                     </span>
                     <button
                       type="button"
                       className="btn btn-line btn-sm"
-                      onClick={() => toast(`Reminder sent to ${r.s.name}`)}
+                      onClick={() => {
+                        logAct(fac.name, `sent a nudge to ${e.s.name}`, 'send', 'learning');
+                        toast(`Reminder sent to ${e.s.name}`, 'send');
+                      }}
                     >
                       Nudge
                     </button>
@@ -113,39 +150,30 @@ export function FacTodayPage() {
                 ))}
               </ul>
             ) : (
-              <EmptyState
-                title="Everyone is on track"
-                text="No students below 30% progress."
-                icon="circle-check"
-              />
+              <EmptyState title="Everyone is on track" icon="circle-check" />
             )}
           </Card>
 
           <Card title="Your cohorts">
-            {cohorts.map((c) => {
-              const r = rosterOf(db, c.id);
-              const avg = r.length
-                ? Math.round(r.reduce((a, b) => a + b.progress, 0) / r.length)
-                : 0;
-              return (
+            {cs.length ? (
+              cs.map((c) => (
                 <Link key={c.id} className="cardlink slim" to={`/fac/cohorts/${c.id}`}>
-                  <div className="row" style={{ justifyContent: 'space-between' }}>
-                    <b>{c.name}</b>
-                    <Pill status={c.status} />
-                  </div>
+                  <b>{c.name}</b>
                   <small>
-                    {progTitle(db, c.prog)} · {r.length} students
+                    {enrolledCount(db, c)} students · {c.mode}
                   </small>
-                  <div style={{ marginTop: 8 }}>
-                    <Bar pct={avg} />
-                  </div>
                 </Link>
-              );
-            })}
+              ))
+            ) : (
+              <EmptyState
+                title="No cohorts yet"
+                text="Admin will assign you to a cohort."
+                icon="layers"
+              />
+            )}
           </Card>
         </div>
       </div>
     </>
   );
 }
-

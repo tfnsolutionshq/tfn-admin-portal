@@ -55,7 +55,7 @@ export function Card({
       {(title || right) && (
         <div className="ch">
           <h3>{title}</h3>
-          {right && <div className="row">{right}</div>}
+          {right}
         </div>
       )}
       {children}

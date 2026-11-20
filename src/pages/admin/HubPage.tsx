@@ -19,74 +19,90 @@ function NewBookingModal() {
   const { closeOverlays } = useOverlay();
   const { toast } = useToast();
 
-  const [space, setSpace] = useState(db.spaces[0].id);
-  const [plan, setPlan] = useState('Hourly');
+  const [space, setSpace] = useState(db.spaces[0]?.id || '');
   const [client, setClient] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [plan, setPlan] = useState('Hourly');
   const [date, setDate] = useState(ymd(new Date()));
-  const [guests, setGuests] = useState('4');
-  const [h1, setH1] = useState('10');
-  const [h2, setH2] = useState('13');
+  const [fromHour, setFromHour] = useState('9');
+  const [toHour, setToHour] = useState('11');
+  const [guests, setGuests] = useState('1');
   const [errs, setErrs] = useState<Record<string, string>>({});
 
-  const spaceObj = db.spaces.find((s) => s.id === space) || db.spaces[0];
+  const sp = db.spaces.find((s) => s.id === space);
+  const gNum = sp?.id === 'flexi' ? Number(guests) || 1 : 1;
+  const estAmount = sp
+    ? plan === 'Daily'
+      ? (sp.rates.d || 0) * gNum
+      : (sp.rates.h || (sp.rates.d || 0) / 8) *
+        Math.max(1, (Number(toHour) || 0) - (Number(fromHour) || 0)) *
+        gNum
+    : 0;
 
   const handleSave = () => {
     const nextErrs: Record<string, string> = {};
-    if (!client.trim()) nextErrs.client = 'Enter a name';
-    const g = Number(guests) || 1;
-    if (g > spaceObj.maxGuests) {
-      nextErrs.guests = `${spaceObj.name} allows up to ${spaceObj.maxGuests} guests`;
-    }
-    const startH = Number(h1) || 10;
-    const endH = Number(h2) || 13;
-    if (endH <= startH) {
-      nextErrs.h2 = 'End hour must be after start hour';
-    }
+    if (!space) nextErrs.space = 'Choose a space';
+    if (!client.trim()) nextErrs.client = 'Enter a client name';
+    if (!email.trim()) nextErrs.email = 'Enter an email';
+    if (!phone.trim()) nextErrs.phone = 'Enter a phone number';
+    if (!date) nextErrs.date = 'Choose a date';
 
-    const baseDate = date ? new Date(`${date}T00:00:00`) : new Date();
-    const start = new Date(baseDate);
-    start.setHours(startH, 0, 0, 0);
-    const end = new Date(baseDate);
-    end.setHours(endH, 0, 0, 0);
-
-    const clash = db.bookings.find(
-      (b) =>
-        b.space === space &&
-        b.status !== 'Cancelled' &&
-        b.start < end &&
-        b.end > start
-    );
-    if (clash && space !== 'flexi') {
-      nextErrs.date = `${spaceObj.name} is already booked at that time (${clash.client})`;
+    if (sp) {
+      const h1 = Number(fromHour);
+      const h2 = plan === 'Daily' ? 18 : Number(toHour);
+      const g = Number(guests) || 1;
+      if (h2 <= h1 || h1 < 8 || h2 > 18) {
+        nextErrs.toHour = 'Hours must be between 08:00 and 18:00 and end after the start';
+      }
+      if (g > sp.maxGuests) {
+        nextErrs.guests = `${sp.name} allows at most ${sp.maxGuests} guests per booking`;
+      }
+      if (!Object.keys(nextErrs).length) {
+        const d = new Date(`${date}T00:00:00`);
+        const st = new Date(d);
+        st.setHours(plan === 'Daily' ? 9 : h1, 0, 0, 0);
+        const en = new Date(d);
+        en.setHours(h2, 0, 0, 0);
+        const clash = db.bookings.filter(
+          (b) =>
+            b.space === sp.id &&
+            !['Cancelled', 'Completed'].includes(b.status) &&
+            b.start < en &&
+            b.end > st
+        );
+        if (sp.id !== 'flexi' && clash.length) {
+          nextErrs.space = 'That time is already booked';
+        }
+        if (sp.id === 'flexi' && clash.reduce((a, b) => a + b.guests, g) > sp.cap) {
+          nextErrs.guests = 'Not enough vacant desks at that time';
+        }
+        if (!Object.keys(nextErrs).length) {
+          updateDb((draft) => {
+            draft.bookings.push({
+              id: `BK-${2100 + draft.bookings.length}`,
+              space: sp.id,
+              client: client.trim(),
+              email: email.trim(),
+              phone: phone.trim(),
+              plan,
+              start: st,
+              end: en,
+              guests: g,
+              status: 'Confirmed',
+              amount: estAmount,
+            });
+          });
+          logAct('Sule Garba', `created booking for ${client.trim()} in ${sp.name}`, 'door-closed', 'hub');
+          closeOverlays();
+          toast(
+            `Booking created. Confirmation will be sent to ${email.trim()} and ${phone.trim()}.`
+          );
+          return;
+        }
+      }
     }
-
     setErrs(nextErrs);
-    if (Object.keys(nextErrs).length) return;
-
-    const rate =
-      plan === 'Hourly'
-        ? (spaceObj.rates.h || 5000) * (endH - startH)
-        : spaceObj.rates.d || 50000;
-
-    updateDb((draft) => {
-      draft.bookings.unshift({
-        id: `BK-${2100 + draft.bookings.length}`,
-        space,
-        client: client.trim(),
-        plan,
-        start,
-        end,
-        guests: g,
-        status: 'Confirmed',
-        amount: rate,
-        email: email.trim() || 'guest@mail.com',
-        phone: '',
-      });
-    });
-    logAct('Sule Garba', `booked ${spaceObj.name} for ${client.trim()}`, 'door-closed', 'hub');
-    closeOverlays();
-    toast('Booking created');
   };
 
   return (
@@ -99,31 +115,34 @@ function NewBookingModal() {
             options={db.spaces.map((s) => ({ v: s.id, l: s.name }))}
             onChange={setSpace}
           />
+          {errs.space && <span className="emsg">{errs.space}</span>}
         </div>
         <div className="fld">
-          <label>Plan</label>
-          <CustomDropdown
-            value={plan}
-            options={[
-              { v: 'Hourly', l: 'Hourly' },
-              { v: 'Daily', l: 'Daily' },
-              { v: 'Monthly', l: 'Monthly' },
-            ]}
-            onChange={setPlan}
-          />
-        </div>
-        <div className="fld">
-          <label>Client or organisation</label>
+          <label>Client name</label>
           <input className="inp" value={client} onChange={(e) => setClient(e.target.value)} />
           {errs.client && <span className="emsg">{errs.client}</span>}
         </div>
         <div className="fld">
-          <label>Email</label>
+          <label>Client email</label>
           <input
             type="email"
             className="inp"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+          />
+          {errs.email && <span className="emsg">{errs.email}</span>}
+        </div>
+        <div className="fld">
+          <label>Client phone / WhatsApp</label>
+          <input className="inp" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          {errs.phone && <span className="emsg">{errs.phone}</span>}
+        </div>
+        <div className="fld">
+          <label>Plan</label>
+          <CustomDropdown
+            value={plan}
+            options={['Hourly', 'Daily'].map((p) => ({ v: p, l: p }))}
+            onChange={setPlan}
           />
         </div>
         <div className="fld">
@@ -137,7 +156,26 @@ function NewBookingModal() {
           {errs.date && <span className="emsg">{errs.date}</span>}
         </div>
         <div className="fld">
-          <label>Guests</label>
+          <label>From (hour, 24h)</label>
+          <input
+            type="number"
+            className="inp"
+            value={fromHour}
+            onChange={(e) => setFromHour(e.target.value)}
+          />
+        </div>
+        <div className="fld">
+          <label>To (hour, 24h)</label>
+          <input
+            type="number"
+            className="inp"
+            value={toHour}
+            onChange={(e) => setToHour(e.target.value)}
+          />
+          {errs.toHour && <span className="emsg">{errs.toHour}</span>}
+        </div>
+        <div className="fld">
+          <label>Guests{sp ? ` (max ${sp.maxGuests})` : ''}</label>
           <input
             type="number"
             className="inp"
@@ -146,26 +184,8 @@ function NewBookingModal() {
           />
           {errs.guests && <span className="emsg">{errs.guests}</span>}
         </div>
-        <div className="fld">
-          <label>Start hour (24h)</label>
-          <input
-            type="number"
-            className="inp"
-            value={h1}
-            onChange={(e) => setH1(e.target.value)}
-          />
-        </div>
-        <div className="fld">
-          <label>End hour (24h)</label>
-          <input
-            type="number"
-            className="inp"
-            value={h2}
-            onChange={(e) => setH2(e.target.value)}
-          />
-          {errs.h2 && <span className="emsg">{errs.h2}</span>}
-        </div>
       </div>
+
       <div className="mf">
         <button type="button" className="btn btn-line" onClick={closeOverlays}>
           Cancel
@@ -178,6 +198,13 @@ function NewBookingModal() {
   );
 }
 
+const RATE_LABELS: Record<string, string> = {
+  h: 'Per hour',
+  d: 'Per day',
+  m: 'Per month',
+  y: 'Per year',
+};
+
 export function HubPage() {
   const { db, updateDb, logAct } = usePlatformData();
   const { openModal } = useOverlay();
@@ -187,47 +214,45 @@ export function HubPage() {
   const [filter, setFilter] = useState('all');
 
   const now = new Date();
-  const todayBks = db.bookings.filter(
-    (b) => sameDay(b.start, now) && b.status !== 'Cancelled'
-  );
-  const checkedIn = db.bookings.filter((b) => b.status === 'Checked in').length;
-  const requests = db.bookings.filter((b) => b.status === 'Requested').length;
+  const todayBks = db.bookings
+    .filter((b) => sameDay(b.start, now))
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+  const reqCount = db.bookings.filter((b) => b.status === 'Requested').length;
+  const flexiSpace = db.spaces.find((s) => s.id === 'flexi');
+  const desksVacant = flexiSpace ? spaceNow(db, flexiSpace).label.split(' ')[0] : '0';
   const hubRev = db.bookings
-    .filter((b) => ['Paid', 'Checked in', 'Completed'].includes(b.status))
+    .filter((b) => ['Paid', 'Completed', 'Checked in', 'Confirmed'].includes(b.status))
     .reduce((a, b) => a + b.amount, 0);
 
   const spaceName = (id: string) => db.spaces.find((s) => s.id === id)?.name || id;
-  const filteredBks = db.bookings.filter((b) => filter === 'all' || b.status === filter);
+  const filteredBks = db.bookings
+    .filter((b) => filter === 'all' || b.status === filter)
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
 
-  const setStatus = (bk: HubBooking, status: HubBooking['status'], msg: string) => {
+  const setStatus = (bk: HubBooking, status: HubBooking['status']) => {
     updateDb((draft) => {
       const target = draft.bookings.find((x) => x.id === bk.id);
       if (target) target.status = status;
     });
-    logAct('Sule Garba', `${msg.toLowerCase()} (${bk.id})`, 'door-closed', 'hub');
-    toast(msg);
+    logAct(
+      'Sule Garba',
+      `${status === 'Cancelled' ? 'declined' : status.toLowerCase()} hub booking ${bk.id}`,
+      'door-closed',
+      'hub'
+    );
+    toast(`Booking ${bk.id}: ${status}`);
   };
 
   return (
     <>
       <PageHeader
         title="TFN Hub"
-        sub="Bookings, walk-ins, check-ins and space rates."
-        actions={
-          <button
-            type="button"
-            className="btn btn-brand btn-sm"
-            onClick={() => openModal('New hub booking', () => <NewBookingModal />)}
-          >
-            <Ic name="plus" />
-            New booking
-          </button>
-        }
+        sub="Spaces, bookings and availability for the Awka co-working hub."
       />
 
       <TabsBar
         tabs={[
-          { id: 'overview', label: 'Today' },
+          { id: 'overview', label: 'Overview' },
           { id: 'bookings', label: 'Bookings', count: db.bookings.length },
           { id: 'spaces', label: 'Spaces and rates' },
         ]}
@@ -238,10 +263,32 @@ export function HubPage() {
       {tab === 'overview' && (
         <>
           <div className="kpis">
-            <KpiCard label="Bookings today" value={todayBks.length} icon="door-closed" />
-            <KpiCard label="Checked in now" value={checkedIn} icon="user-check" tone="accent" />
-            <KpiCard label="Requests" value={requests} icon="inbox" />
-            <KpiCard label="Hub revenue" value={ngn(hubRev)} icon="wallet" tone="accent" />
+            <KpiCard
+              label="Bookings today"
+              value={todayBks.length}
+              sub="Across all spaces"
+              icon="calendar-days"
+            />
+            <KpiCard
+              label="Requests to review"
+              value={reqCount}
+              sub="Waiting for you"
+              icon="inbox"
+              tone="accent"
+            />
+            <KpiCard
+              label="Desks vacant now"
+              value={desksVacant}
+              sub="Flexi working desks"
+              icon="laptop"
+            />
+            <KpiCard
+              label="Hub revenue (7 days)"
+              value={ngn(hubRev)}
+              sub="Booked value"
+              icon="wallet"
+              tone="accent"
+            />
           </div>
 
           <div className="cols c2">
@@ -271,15 +318,15 @@ export function HubPage() {
                       <span>
                         <b>{b.client}</b> · {spaceName(b.space)}
                         <small>
-                          {fT(b.start)} to {fT(b.end)} · {b.guests} guests
+                          {fT(b.start)} to {fT(b.end)} · {b.guests} guest
+                          {b.guests > 1 ? 's' : ''} · {b.status}
                         </small>
                       </span>
-                      <Pill status={b.status} />
                     </li>
                   ))}
                 </ul>
               ) : (
-                <EmptyState title="No bookings today" icon="door-closed" />
+                <EmptyState title="Nothing booked today" icon="calendar-days" />
               )}
             </Card>
           </div>
@@ -291,40 +338,70 @@ export function HubPage() {
           <ChipsBar
             chips={[
               { id: 'all', label: 'All' },
-              { id: 'Requested', label: 'Requested' },
-              { id: 'Confirmed', label: 'Confirmed' },
-              { id: 'Paid', label: 'Paid' },
-              { id: 'Checked in', label: 'Checked in' },
-              { id: 'Completed', label: 'Completed' },
-              { id: 'Cancelled', label: 'Cancelled' },
+              ...(
+                [
+                  'Requested',
+                  'Confirmed',
+                  'Paid',
+                  'Checked in',
+                  'Completed',
+                  'Cancelled',
+                ] as const
+              ).map((k) => ({
+                id: k,
+                label: k,
+                count: db.bookings.filter((b) => b.status === k).length,
+              })),
             ]}
             active={filter}
             onChange={setFilter}
           />
+          <div className="toolbar">
+            <span />
+            <button
+              type="button"
+              className="btn btn-brand btn-sm"
+              onClick={() => openModal('New booking', () => <NewBookingModal />)}
+            >
+              <Ic name="plus" />
+              New booking
+            </button>
+          </div>
           <Card>
             <DataTable
               rows={filteredBks}
               rowKey={(b) => b.id}
               cols={[
                 {
-                  header: 'Client',
+                  header: 'Booking',
                   render: (b) => (
                     <>
-                      <b>{b.client}</b>
+                      <b>{b.id}</b>
+                      <small className="sub">{b.client}</small>
                       <small className="sub">
-                        {b.id} · {b.guests} guests
+                        {b.email}
+                        {b.phone ? ` · ${b.phone}` : ''}
                       </small>
                     </>
                   ),
                 },
-                { header: 'Space', render: (b) => spaceName(b.space) },
-                { header: 'Plan', render: (b) => b.plan },
+                { header: 'Space', className: 'nowrap', render: (b) => spaceName(b.space) },
                 {
                   header: 'When',
-                  render: (b) => `${fD(b.start)}, ${fT(b.start)}`,
+                  className: 'col-when',
+                  render: (b) => (
+                    <>
+                      <div className="nowrap">{fD(b.start)}</div>
+                      <small className="sub nowrap">
+                        {fT(b.start)} to {fT(b.end)}
+                      </small>
+                    </>
+                  ),
                 },
-                { header: 'Amount', render: (b) => ngn(b.amount) },
-                { header: 'Status', render: (b) => <Pill status={b.status} /> },
+                { header: 'Plan', className: 'nowrap', render: (b) => b.plan },
+                { header: 'Guests', className: 'c nowrap', render: (b) => b.guests },
+                { header: 'Amount', className: 'nowrap', render: (b) => ngn(b.amount) },
+                { header: 'Status', className: 'nowrap', render: (b) => <Pill status={b.status} /> },
                 {
                   header: '',
                   className: 'ra',
@@ -335,14 +412,14 @@ export function HubPage() {
                           <button
                             type="button"
                             className="btn btn-brand btn-sm"
-                            onClick={() => setStatus(b, 'Confirmed', 'Booking confirmed')}
+                            onClick={() => setStatus(b, 'Confirmed')}
                           >
                             Confirm
                           </button>
                           <button
                             type="button"
                             className="btn btn-line btn-sm"
-                            onClick={() => setStatus(b, 'Cancelled', 'Booking declined')}
+                            onClick={() => setStatus(b, 'Cancelled')}
                           >
                             Decline
                           </button>
@@ -351,8 +428,8 @@ export function HubPage() {
                       {['Confirmed', 'Paid'].includes(b.status) && (
                         <button
                           type="button"
-                          className="btn btn-brand btn-sm"
-                          onClick={() => setStatus(b, 'Checked in', 'Guest checked in')}
+                          className="btn btn-line btn-sm"
+                          onClick={() => setStatus(b, 'Checked in')}
                         >
                           Check in
                         </button>
@@ -361,9 +438,9 @@ export function HubPage() {
                         <button
                           type="button"
                           className="btn btn-line btn-sm"
-                          onClick={() => setStatus(b, 'Completed', 'Guest checked out')}
+                          onClick={() => setStatus(b, 'Completed')}
                         >
-                          Check out
+                          Complete
                         </button>
                       )}
                     </div>
@@ -378,42 +455,40 @@ export function HubPage() {
       {tab === 'spaces' && (
         <div className="grid3">
           {db.spaces.map((sp) => (
-            <Card
-              key={sp.id}
-              title={sp.name}
-              right={<Pill status={sp.status} />}
-            >
-              <p className="muted small" style={{ marginBottom: 12 }}>
-                Up to {sp.cap} seats · max {sp.maxGuests} guests per booking
+            <Card key={sp.id} title={sp.name} right={<Pill status={sp.status} />}>
+              <p className="muted" style={{ marginBottom: 12 }}>
+                Up to {sp.cap} {sp.id === 'meeting' ? 'guests' : 'seats'}
               </p>
-              <div className="fgrid one">
-                {Object.entries(sp.rates).map(([k, val]) => (
-                  <div key={k} className="fld">
-                    <label>
-                      {k === 'h'
-                        ? 'Hourly'
-                        : k === 'd'
-                        ? 'Daily'
-                        : k === 'm'
-                        ? 'Monthly'
-                        : 'Annual'}{' '}
-                      rate (NGN)
-                    </label>
-                    <input
-                      type="number"
-                      className="inp sm"
-                      value={val}
-                      onChange={(e) => {
-                        const num = Number(e.target.value) || 0;
-                        updateDb((draft) => {
-                          const target = draft.spaces.find((x) => x.id === sp.id);
-                          if (target) target.rates[k] = num;
-                        });
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
+              {Object.entries(sp.rates).map(([k, val]) => (
+                <div key={k} className="fld">
+                  <label htmlFor={`rate-${sp.id}-${k}`}>
+                    {RATE_LABELS[k] || k} (NGN){sp.id === 'flexi' ? ' per seat' : ''}
+                  </label>
+                  <input
+                    id={`rate-${sp.id}-${k}`}
+                    type="number"
+                    className="inp"
+                    value={val}
+                    onChange={(e) => {
+                      const num = Number(e.target.value) || 0;
+                      updateDb((draft) => {
+                        const target = draft.spaces.find((x) => x.id === sp.id);
+                        if (target) target.rates[k] = num;
+                      });
+                    }}
+                  />
+                </div>
+              ))}
+              <button
+                type="button"
+                className="btn btn-brand btn-sm"
+                onClick={() => {
+                  logAct('Sule Garba', `updated ${sp.name} rates`, 'door-closed', 'hub');
+                  toast('Rates saved. The website reads the new prices.');
+                }}
+              >
+                Save rates
+              </button>
             </Card>
           ))}
         </div>
@@ -421,4 +496,3 @@ export function HubPage() {
     </>
   );
 }
-

@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { usePlatformData } from '@/app/providers/PlatformDataContext';
-import { enrolledCount, facOfCohort, getCohort, progTitle } from '@/data/selectors';
+import { enrolledCount, facOfCohort, getCohort } from '@/data/selectors';
 import { ClassroomView } from '@/shared/components/ClassroomView';
 import { Ic } from '@/shared/components/Icon';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
@@ -17,8 +17,8 @@ export function ClassroomsPage() {
     return (
       <>
         <PageHeader
-          title={`${cohort.name} · Classroom`}
-          sub={`${progTitle(db, cohort.prog)} · ${enrolledCount(db, cohort)} students`}
+          title={`${cohort.name} classroom`}
+          sub="You can read and post in every classroom. Private messages are not visible to admin."
           crumbs={[
             { label: 'Classrooms', to: '/admin/classrooms' },
             { label: cohort.name },
@@ -27,7 +27,7 @@ export function ClassroomsPage() {
         <ClassroomView
           cid={cohort.id}
           role="admin"
-          note="As an admin, you can post announcements, pin threads and moderate any cohort classroom."
+          note="Admin posts are labelled so students know they come from the academy team. Every moderation action is logged."
         />
       </>
     );
@@ -37,7 +37,7 @@ export function ClassroomsPage() {
     <>
       <PageHeader
         title="Classrooms"
-        sub="Open any cohort's discussion feed, announcements and replies."
+        sub="Read announcements and discussions across every cohort, and post when needed."
       />
       <div className="grid3">
         {db.cohorts

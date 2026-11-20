@@ -43,7 +43,7 @@ export function WaitingView() {
       </div>
 
       <div className="hero-note">
-        <Ic name="clock" />
+        <Ic name="hourglass" />
         <div>
           <h3>You are not allocated to a cohort yet</h3>
           <p>
@@ -75,7 +75,7 @@ export function WaitingView() {
             target="_blank"
             rel="noopener noreferrer"
           >
-            <Ic name="message-square" />
+            <Ic name="message-circle" />
             Chat on WhatsApp
           </a>
         </Card>

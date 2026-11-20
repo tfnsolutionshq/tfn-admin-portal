@@ -18,7 +18,10 @@ export function StuCertificatesPage() {
 
   return (
     <>
-      <PageHeader title="Certificates" sub="Your earned TFN Academy completion certificates." />
+      <PageHeader
+        title="My certificates"
+        sub="Download and share your achievements. Anyone can verify them online."
+      />
 
       {myCerts.length ? (
         <div className="grid3">
@@ -28,8 +31,9 @@ export function StuCertificatesPage() {
                 <Ic name="badge-check" />
               </div>
               <h3>{progTitle(db, c.prog)}</h3>
-              <p className="muted small" style={{ marginTop: 4 }}>
-                {c.no} · Issued {fDY(c.issued)}
+              <p className="muted">Issued {fDY(c.issued)}</p>
+              <p>
+                <b>{c.no}</b>
               </p>
               <div className="row">
                 <button
@@ -46,9 +50,9 @@ export function StuCertificatesPage() {
                 <button
                   type="button"
                   className="btn btn-line btn-sm"
-                  onClick={() => toast('Verification link copied')}
+                  onClick={() => toast('Link copied to share on LinkedIn')}
                 >
-                  <Ic name="share-2" />
+                  <Ic name="external-link" />
                   Share
                 </button>
               </div>
@@ -59,7 +63,7 @@ export function StuCertificatesPage() {
         <Card>
           <EmptyState
             title="No certificates yet"
-            text="Complete your programme requirements to earn your TFN Academy certificate."
+            text="Finish your programme and meet the requirements to earn your first certificate."
             icon="badge-check"
           />
         </Card>
@@ -67,4 +71,3 @@ export function StuCertificatesPage() {
     </>
   );
 }
-

@@ -3,13 +3,23 @@ import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthContext';
 import { usePlatformData } from '@/app/providers/PlatformDataContext';
 import { useToast } from '@/app/providers/ToastContext';
-import { getCohort, getStudent, itemsOf, progressOf } from '@/data/selectors';
+import {
+  facOfCohort,
+  getCohort,
+  getStudent,
+  itemsOf,
+  progTitle,
+  progressOf,
+  rosterOf,
+} from '@/data/selectors';
 import type { ContentItem, ContentModule, Quiz } from '@/data/types';
 import { Ic } from '@/shared/components/Icon';
+import { Av } from '@/shared/components/ui/Avatar';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
-import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
+import { Bar, Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { Pill } from '@/shared/components/ui/StatusPill';
-import { ago, fD, uid } from '@/shared/utils/format';
+import { ago, fDY, uid } from '@/shared/utils/format';
+import { downloadFile } from '@/shared/utils/ics';
 import { ProgSwitchChips, useStudentCohort } from './studentHelpers';
 
 const ITEM_ICON: Record<string, string> = {
@@ -20,64 +30,81 @@ const ITEM_ICON: Record<string, string> = {
   live: 'play',
 };
 
+const ITEM_TYPE_LABEL: Record<string, string> = {
+  video: 'Video',
+  doc: 'Document',
+  assignment: 'Assignment',
+  quiz: 'Quiz',
+  live: 'Live class',
+};
+
+const ITEM_TYPE_LONG: Record<string, string> = {
+  video: 'Video lesson',
+  doc: 'Document',
+  assignment: 'Assignment',
+  quiz: 'Quiz',
+  live: 'Live class',
+};
+
+function dueTxt(d: Date): string {
+  const n = Math.round((d.getTime() - Date.now()) / 86400000);
+  return n < 0 ? 'Overdue' : n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : `Due in ${n} days`;
+}
+
 function QuizPlayer({ quiz, cid, itemId }: { quiz: Quiz; cid: string; itemId: string }) {
   const { db, updateDb, logAct } = usePlatformData();
   const { ids } = useAuth();
   const { toast } = useToast();
 
   const student = getStudent(db, ids.stu)!;
-  const existingAttempt = db.attempts.find((a) => a.qz === quiz.id && a.sid === student.id);
+  const attempts = db.attempts
+    .filter((a) => a.qz === quiz.id && a.sid === student.id)
+    .sort((a, b) => b.at.getTime() - a.at.getTime());
 
   const [started, setStarted] = useState(false);
   const [curIdx, setCurIdx] = useState(0);
-  const [answers, setAnswers] = useState<Record<number, number>>({});
+  const [answers, setAnswers] = useState<number[]>(() => Array(quiz.questions.length).fill(-1));
   const [secondsLeft, setSecondsLeft] = useState(quiz.minutes * 60);
-  const [submittedAttemptId, setSubmittedAttemptId] = useState<string | null>(null);
-
-  const markItemDone = () => {
-    updateDb((draft) => {
-      const k = `${student.id}|${cid}`;
-      draft.done[k] = draft.done[k] || [];
-      if (!draft.done[k].includes(itemId)) {
-        draft.done[k].push(itemId);
-        const e = draft.enrols.find((x) => x.sid === student.id && x.cohort === cid);
-        if (e) {
-          e.progress = progressOf(draft, student.id, cid);
-          e.last = new Date();
-        }
-        const st = draft.students.find((x) => x.id === student.id);
-        if (st) st.points += 10;
-      }
-    });
-  };
+  const [result, setResult] = useState<{ score: number; total: number; pct: number } | null>(null);
 
   const handleSubmit = () => {
-    let score = 0;
-    quiz.questions.forEach((q, i) => {
-      if (answers[i] === q.correct) score += 1;
-    });
-    const atId = uid('at');
+    if (result) return;
+    const score = quiz.questions.filter((x, i) => answers[i] === x.correct).length;
+    const pct = Math.round((score / quiz.questions.length) * 100);
+    setResult({ score, total: quiz.questions.length, pct });
     updateDb((draft) => {
       draft.attempts.push({
-        id: atId,
+        id: uid('at'),
         qz: quiz.id,
         sid: student.id,
         cohort: cid,
         score,
         total: quiz.questions.length,
         at: new Date(),
-        answers: { ...answers },
       });
+      if (pct >= quiz.pass) {
+        const k = `${student.id}|${cid}`;
+        draft.done[k] = draft.done[k] || [];
+        if (!draft.done[k].includes(itemId)) {
+          draft.done[k].push(itemId);
+          const e = draft.enrols.find((x) => x.sid === student.id && x.cohort === cid);
+          if (e) {
+            e.progress = progressOf(draft, student.id, cid);
+            e.last = new Date();
+          }
+          const st = draft.students.find((x) => x.id === student.id);
+          if (st) st.points += 10;
+        }
+        const st = draft.students.find((x) => x.id === student.id);
+        if (st) st.points += 20;
+      }
     });
-    markItemDone();
-    logAct(student.name, `completed ${quiz.title} (${score}/${quiz.questions.length})`, 'clipboard-check', 'learning');
-    setSubmittedAttemptId(atId);
-    setStarted(false);
-    toast(`Quiz submitted: ${score} / ${quiz.questions.length}`);
+    logAct(student.name, `scored ${pct}% on "${quiz.title}"`, 'clipboard-list', 'learning');
+    toast(`Quiz submitted: ${score} of ${quiz.questions.length}`);
   };
 
   useEffect(() => {
-    if (!started) return;
+    if (!started || result) return;
     const timer = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
@@ -90,94 +117,120 @@ function QuizPlayer({ quiz, cid, itemId }: { quiz: Quiz; cid: string; itemId: st
     }, 1000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started]);
+  }, [started, result]);
 
-  const attemptToShow =
-    (submittedAttemptId && db.attempts.find((a) => a.id === submittedAttemptId)) ||
-    (!started ? existingAttempt : undefined);
-
-  if (attemptToShow) {
-    const pct = Math.round((attemptToShow.score / attemptToShow.total) * 100);
-    const passed = pct >= quiz.pass;
+  if (result) {
+    const pass = result.pct >= quiz.pass;
     return (
-      <div className="quiz">
+      <>
         <div className="qres">
-          <div className={`okm ${passed ? '' : 'bad'}`}>
-            <Ic name={passed ? 'check' : 'x'} />
-          </div>
-          <h2>{passed ? 'You passed!' : 'Keep practising'}</h2>
-          <p className="muted" style={{ marginTop: 4 }}>
-            You scored {attemptToShow.score} out of {attemptToShow.total} ({pct}% · pass mark{' '}
-            {quiz.pass}%)
+          <span className={`okm ${pass ? '' : 'bad'}`}>
+            <Ic name={pass ? 'check' : 'x'} />
+          </span>
+          <h2>{pass ? 'You passed' : 'Not quite yet'}</h2>
+          <p className="muted">
+            You scored <b>{result.score} of {result.total}</b> ({result.pct}%). The pass mark is{' '}
+            {quiz.pass}%.
           </p>
+          {pass ? <p>+20 points added.</p> : <p>Review the answers below and try again.</p>}
         </div>
 
-        <div className="dsec" style={{ marginTop: 18 }}>
-          <h5>Review</h5>
-          {quiz.questions.map((q, i) => {
-            const chosen = attemptToShow.answers ? attemptToShow.answers[i] : q.correct;
-            const ok = chosen === q.correct;
-            return (
-              <div key={i} className={`rev ${ok ? 'ok' : 'bad'}`}>
-                <b>
-                  Q{i + 1}. {q.q}
-                </b>
-                <p>
-                  Correct answer: <b>{q.options[q.correct]}</b>
-                </p>
-              </div>
-            );
-          })}
-        </div>
+        {quiz.questions.map((x, i) => (
+          <div key={i} className={`rev ${answers[i] === x.correct ? 'ok' : 'bad'}`}>
+            <b>
+              {i + 1}. {x.q}
+            </b>
+            <p>
+              Your answer: {answers[i] >= 0 ? x.options[answers[i]] : 'No answer'}
+              {answers[i] !== x.correct && (
+                <>
+                  <br />
+                  Correct answer: {x.options[x.correct]}
+                </>
+              )}
+            </p>
+          </div>
+        ))}
 
-        <button
-          type="button"
-          className="btn btn-line btn-sm"
-          onClick={() => {
-            setSubmittedAttemptId(null);
-            setAnswers({});
-            setCurIdx(0);
-            setSecondsLeft(quiz.minutes * 60);
-            setStarted(true);
-          }}
-        >
-          Retake quiz
-        </button>
-      </div>
+        <div className="row" style={{ marginTop: 14 }}>
+          <button
+            type="button"
+            className="btn btn-brand"
+            onClick={() => {
+              setStarted(false);
+              setResult(null);
+            }}
+          >
+            Back to lesson
+          </button>
+          {!pass && (
+            <button
+              type="button"
+              className="btn btn-line"
+              onClick={() => {
+                setAnswers(Array(quiz.questions.length).fill(-1));
+                setCurIdx(0);
+                setSecondsLeft(quiz.minutes * 60);
+                setResult(null);
+                setStarted(true);
+              }}
+            >
+              Try again
+            </button>
+          )}
+        </div>
+      </>
     );
   }
 
   if (!started) {
     return (
-      <div className="quiz">
+      <>
         <div className="kv2">
           <div>
             <b>{quiz.questions.length}</b>
             <small>questions</small>
           </div>
           <div>
-            <b>{quiz.minutes} min</b>
-            <small>time limit</small>
+            <b>{quiz.minutes}</b>
+            <small>minutes</small>
           </div>
           <div>
             <b>{quiz.pass}%</b>
-            <small>pass mark</small>
+            <small>to pass</small>
           </div>
         </div>
+        {attempts.length > 0 && (
+          <div
+            className={`callout ${
+              Math.round((attempts[0].score / attempts[0].total) * 100) >= quiz.pass ? 'ok' : 'warn'
+            }`}
+          >
+            <Ic name="clipboard-list" />
+            <span>
+              Last attempt: <b>{attempts[0].score} of {attempts[0].total}</b> (
+              {Math.round((attempts[0].score / attempts[0].total) * 100)}%) {ago(attempts[0].at)}
+            </span>
+          </div>
+        )}
+        <p className="muted" style={{ marginBottom: 14 }}>
+          Your answers autosave, so a dropped connection will not lose your place.
+        </p>
         <button
           type="button"
           className="btn btn-brand"
           onClick={() => {
-            setAnswers({});
+            setAnswers(Array(quiz.questions.length).fill(-1));
             setCurIdx(0);
             setSecondsLeft(quiz.minutes * 60);
+            setResult(null);
             setStarted(true);
           }}
         >
           <Ic name="play" />
-          Start quiz
+          {attempts.length ? 'Try again' : 'Start quiz'}
         </button>
-      </div>
+      </>
     );
   }
 
@@ -188,12 +241,12 @@ function QuizPlayer({ quiz, cid, itemId }: { quiz: Quiz; cid: string; itemId: st
   return (
     <div className="quiz">
       <div className="qtop">
-        <span className="muted">
-          Question {curIdx + 1} of {quiz.questions.length}
-        </span>
+        <b>{quiz.title}</b>
         <span className="qt">
           <Ic name="timer" />
-          {mins}:{secs}
+          <span>
+            {mins}:{secs}
+          </span>
         </span>
       </div>
 
@@ -202,7 +255,8 @@ function QuizPlayer({ quiz, cid, itemId }: { quiz: Quiz; cid: string; itemId: st
           <button
             key={i}
             type="button"
-            className={`${i === curIdx ? 'cur' : ''} ${i in answers ? 'ans' : ''}`}
+            className={`${i === curIdx ? 'cur' : ''} ${answers[i] >= 0 ? 'ans' : ''}`}
+            aria-label={`Question ${i + 1}`}
             onClick={() => setCurIdx(i)}
           >
             {i + 1}
@@ -210,45 +264,56 @@ function QuizPlayer({ quiz, cid, itemId }: { quiz: Quiz; cid: string; itemId: st
         ))}
       </div>
 
+      <small className="muted">
+        Question {curIdx + 1} of {quiz.questions.length}
+      </small>
       <h3 className="qq">{q.q}</h3>
       <div className="opts">
-        {q.options.map((opt, oi) => (
+        {q.options.map((opt, j) => (
           <button
-            key={oi}
+            key={j}
             type="button"
-            className={`qo ${answers[curIdx] === oi ? 'on' : ''}`}
-            onClick={() => setAnswers((prev) => ({ ...prev, [curIdx]: oi }))}
+            className={`qo ${answers[curIdx] === j ? 'on' : ''}`}
+            onClick={() =>
+              setAnswers((prev) => prev.map((val, idx) => (idx === curIdx ? j : val)))
+            }
           >
-            <span className={`radio ${answers[curIdx] === oi ? 'on' : ''}`}>
-              {answers[curIdx] === oi && <Ic name="check" />}
+            <span className={`radio ${answers[curIdx] === j ? 'on' : ''}`}>
+              {answers[curIdx] === j && <Ic name="check" />}
             </span>
-            <span>{opt}</span>
+            {opt}
           </button>
         ))}
       </div>
 
-      <div className="row" style={{ justifyContent: 'space-between', marginTop: 18 }}>
-        <button
-          type="button"
-          className="btn btn-line btn-sm"
-          disabled={curIdx === 0}
-          onClick={() => setCurIdx((i) => Math.max(0, i - 1))}
-        >
-          Previous
-        </button>
-        {curIdx < quiz.questions.length - 1 ? (
-          <button
-            type="button"
-            className="btn btn-brand btn-sm"
-            onClick={() => setCurIdx((i) => i + 1)}
-          >
-            Next
-          </button>
-        ) : (
-          <button type="button" className="btn btn-brand" onClick={handleSubmit}>
-            Submit quiz
-          </button>
-        )}
+      <div className="row" style={{ marginTop: 18, justifyContent: 'space-between' }}>
+        <span className="muted small">
+          <Ic name="circle-check" /> Answers autosave
+        </span>
+        <div className="row">
+          {curIdx > 0 && (
+            <button
+              type="button"
+              className="btn btn-line"
+              onClick={() => setCurIdx((i) => Math.max(0, i - 1))}
+            >
+              Previous
+            </button>
+          )}
+          {curIdx < quiz.questions.length - 1 ? (
+            <button
+              type="button"
+              className="btn btn-brand"
+              onClick={() => setCurIdx((i) => i + 1)}
+            >
+              Next
+            </button>
+          ) : (
+            <button type="button" className="btn btn-brand" onClick={handleSubmit}>
+              Submit quiz
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -275,7 +340,7 @@ export function StuItemPage() {
 
   const [subText, setSubText] = useState('');
   const [subLink, setSubLink] = useState('');
-  const [subFile, setSubFile] = useState<string | null>(null);
+  const [errs, setErrs] = useState<{ subText?: string; subLink?: string }>({});
 
   if (!found) return <EmptyState title="Lesson not found" icon="book-open" />;
 
@@ -287,6 +352,7 @@ export function StuItemPage() {
   const idx = allItems.findIndex((x) => x.id === item.id);
   const nextIt = idx >= 0 && idx < allItems.length - 1 ? allItems[idx + 1] : null;
   const existingSub = db.subs.find((s) => s.item === item.id && s.sid === student.id);
+  const canDone = ['video', 'doc', 'live'].includes(item.type);
 
   const markComplete = () => {
     updateDb((draft) => {
@@ -304,173 +370,224 @@ export function StuItemPage() {
       }
     });
     logAct(student.name, `completed "${item.title}" in ${cohort.name}`, 'check', 'learning');
-    toast('Marked as completed (+10 points)');
+    toast('Marked complete. +10 points');
   };
 
   return (
     <>
-      <PageHeader
-        title={item.title}
-        sub={`Week ${mod.week}: ${mod.title}`}
-        crumbs={[
-          { label: 'Learn', to: '/stu/learn' },
-          { label: mod.title },
-          { label: item.title },
-        ]}
-        actions={
-          nextIt && (
-            <Link className="btn btn-line btn-sm" to={`/stu/learn/item/${nextIt.id}`}>
-              Next lesson
-              <Ic name="arrow-right" />
-            </Link>
-          )
-        }
-      />
-
-      <Card>
-        {(item.type === 'video' || item.type === 'live') && (
-          <>
-            <div className="vp" onClick={markComplete}>
-              <Ic name="play" />
-              <b>{item.title}</b>
-              <small>{item.mins || 18} min video lesson</small>
-            </div>
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <span className="muted">
-                {isDone ? 'Completed' : 'Watch the lesson and mark it complete.'}
-              </span>
-              {!isDone ? (
-                <button type="button" className="btn btn-brand btn-sm" onClick={markComplete}>
-                  <Ic name="check" />
-                  Mark complete
-                </button>
-              ) : (
-                <Pill status="Active" text="Completed" icon="check" />
-              )}
-            </div>
-          </>
+      <div className="phd">
+        <div>
+          <nav className="crumbs" aria-label="Breadcrumb">
+            <Link to="/stu/learn">Learn</Link>
+            <Ic name="chevron-right" />
+            <span>{mod.title}</span>
+          </nav>
+          <h1>{item.title}</h1>
+          <p>
+            {mod.title} · {ITEM_TYPE_LONG[item.type]}
+          </p>
+        </div>
+        {isDone && (
+          <div className="pha">
+            <Pill status="Completed" />
+          </div>
         )}
+      </div>
 
-        {item.type === 'doc' && (
-          <>
-            <div className="docp" style={{ marginBottom: 14 }}>
-              <Ic name="file-text" />
-              <div>
-                <b>{item.title}</b>
-                <small>PDF reading pack and reference slides</small>
-              </div>
-              <button
-                type="button"
-                className="btn btn-line btn-sm"
-                onClick={() => toast('Reading pack opened')}
-              >
-                <Ic name="download" />
-                Download
-              </button>
-            </div>
-            {!isDone ? (
-              <button type="button" className="btn btn-brand btn-sm" onClick={markComplete}>
-                <Ic name="check" />
-                Mark complete
-              </button>
-            ) : (
-              <Pill status="Active" text="Completed" icon="check" />
-            )}
-          </>
-        )}
-
-        {item.type === 'assignment' && (
-          <div className="subbox">
-            <p className="muted">
-              Due {fD(mod.due)} · {item.max || 100} marks
-            </p>
-            {existingSub ? (
-              <div className={`callout ${existingSub.status === 'Graded' ? 'ok' : ''}`}>
-                <Ic name={existingSub.status === 'Graded' ? 'badge-check' : 'clock'} />
-                <div>
-                  <b>
-                    {existingSub.status === 'Graded'
-                      ? `Graded: ${existingSub.score} / ${existingSub.max}`
-                      : `Submitted ${ago(existingSub.at)}`}
-                  </b>
-                  <p>{existingSub.feedback || 'Waiting for your facilitator to grade.'}</p>
-                </div>
-              </div>
-            ) : (
+      <div className="cols c21">
+        <div>
+          <Card>
+            {item.type === 'video' && (
               <>
-                <div className="fld">
-                  <label>Notes or summary</label>
-                  <textarea
-                    className="inp"
-                    rows={3}
-                    placeholder="Explain what you built or attach a link"
-                    value={subText}
-                    onChange={(e) => setSubText(e.target.value)}
-                  />
+                <div
+                  className="vp"
+                  onClick={() =>
+                    toast('In the live platform the lesson video plays here', 'play')
+                  }
+                >
+                  <Ic name="play" />
+                  <span>Play lesson</span>
                 </div>
-                <div className="fld">
-                  <label>Project link (GitHub, CodePen, Drive)</label>
-                  <input
-                    className="inp"
-                    placeholder="https://..."
-                    value={subLink}
-                    onChange={(e) => setSubLink(e.target.value)}
-                  />
+                <p className="muted">
+                  {item.mins} minute lesson. Watch it, then mark it complete. Your place is saved
+                  if you leave.
+                </p>
+              </>
+            )}
+
+            {item.type === 'doc' && (
+              <div className="docp">
+                <Ic name="file-text" />
+                <div>
+                  <b>{item.title}</b>
+                  <small>PDF, 14 pages</small>
                 </div>
-                <div className="row">
-                  <label className="btn btn-line btn-sm" style={{ cursor: 'pointer' }}>
-                    <Ic name="paperclip" />
-                    {subFile || 'Attach file'}
-                    <input
-                      type="file"
-                      style={{ display: 'none' }}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) setSubFile(f.name);
-                      }}
+                <button
+                  type="button"
+                  className="btn btn-line btn-sm"
+                  onClick={() => {
+                    downloadFile(
+                      'lesson-notes.txt',
+                      `Lesson notes and slides for ${item.title}`,
+                      'text/plain'
+                    );
+                    toast('Downloaded');
+                  }}
+                >
+                  <Ic name="download" />
+                  Download
+                </button>
+              </div>
+            )}
+
+            {item.type === 'live' && (
+              <div className="callout">
+                <Ic name="video" />
+                <span>Join this live class from the Schedule page when it starts.</span>
+              </div>
+            )}
+
+            {item.type === 'assignment' &&
+              (existingSub ? (
+                <div className="subbox">
+                  <div className="row">
+                    <Pill status={existingSub.status} />
+                    <small className="muted">Submitted {ago(existingSub.at)}</small>
+                  </div>
+                  <p>{existingSub.text}</p>
+                  {existingSub.link && (
+                    <p>
+                      <a href={existingSub.link} target="_blank" rel="noopener noreferrer">
+                        {existingSub.link}
+                      </a>
+                    </p>
+                  )}
+                  {existingSub.status === 'Graded' ? (
+                    <>
+                      <div className="grade">
+                        <b>{existingSub.score}</b>
+                        <span>out of {existingSub.max}</span>
+                      </div>
+                      <div className="callout ok">
+                        <Ic name="message-square" />
+                        <span>
+                          <b>Feedback:</b> {existingSub.feedback}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="callout">
+                      <Ic name="clock" />
+                      <span>Your facilitator will grade this soon.</span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <p className="muted" style={{ marginBottom: 12 }}>
+                    Due {fDY(mod.due)}. Share your work as a link and a short note.
+                  </p>
+                  <div className="fld">
+                    <label>Notes for your facilitator</label>
+                    <textarea
+                      className="inp"
+                      rows={3}
+                      placeholder="What did you build and what would you improve?"
+                      value={subText}
+                      onChange={(e) => setSubText(e.target.value)}
                     />
-                  </label>
+                    {errs.subText && <span className="emsg">{errs.subText}</span>}
+                  </div>
+                  <div className="fld">
+                    <label>Link to your work</label>
+                    <input
+                      className="inp"
+                      placeholder="https://github.com/you/project"
+                      value={subLink}
+                      onChange={(e) => setSubLink(e.target.value)}
+                    />
+                    {errs.subLink && <span className="emsg">{errs.subLink}</span>}
+                  </div>
                   <button
                     type="button"
-                    className="btn btn-brand btn-sm"
+                    className="btn btn-brand"
                     onClick={() => {
-                      if (!subText.trim() && !subLink.trim() && !subFile) {
-                        toast('Add a note, link or file first', 'circle-alert');
-                        return;
-                      }
+                      const t = subText.trim();
+                      const l = subLink.trim();
+                      const nextErrs: { subText?: string; subLink?: string } = {};
+                      if (t.length < 5) nextErrs.subText = 'Add a short note';
+                      if (!/^https?:\/\//.test(l))
+                        nextErrs.subLink = 'Enter a link starting with http';
+                      setErrs(nextErrs);
+                      if (Object.keys(nextErrs).length) return;
+
                       updateDb((draft) => {
-                        draft.subs.unshift({
+                        draft.subs.push({
                           id: uid('sb'),
                           item: item.id,
                           cohort: cid,
                           sid: student.id,
                           at: new Date(),
-                          text: subText.trim() || 'Submitted project.',
-                          link: subLink.trim() || undefined,
-                          file: subFile,
+                          text: t,
+                          link: l,
                           status: 'Submitted',
                           score: null,
                           feedback: '',
-                          max: item.max || 100,
+                          max: 100,
                         });
+                        const st = draft.students.find((x) => x.id === student.id);
+                        if (st) st.points += 5;
                       });
                       markComplete();
-                      toast('Assignment submitted');
+                      toast('Submitted. Your facilitator has been notified.');
                     }}
                   >
                     <Ic name="send" />
                     Submit assignment
                   </button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
+                </>
+              ))}
 
-        {item.type === 'quiz' && item.ref && db.quizzes[item.ref] && (
-          <QuizPlayer quiz={db.quizzes[item.ref]} cid={cid} itemId={item.id} />
-        )}
-      </Card>
+            {item.type === 'quiz' && item.ref && db.quizzes[item.ref] && (
+              <QuizPlayer quiz={db.quizzes[item.ref]} cid={cid} itemId={item.id} />
+            )}
+          </Card>
+
+          {canDone && (
+            <div className="row" style={{ marginTop: 14 }}>
+              {isDone ? (
+                <span className="pl ok">
+                  <Ic name="check" />
+                  Completed
+                </span>
+              ) : (
+                <button type="button" className="btn btn-brand" onClick={markComplete}>
+                  <Ic name="check" />
+                  Mark as complete
+                </button>
+              )}
+              {nextIt && (
+                <Link className="btn btn-line" to={`/stu/learn/item/${nextIt.id}`}>
+                  Next: {nextIt.title.slice(0, 32)}
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <Card title="Module">
+            <ul className="plain">
+              {mod.items.map((x) => (
+                <li key={x.id} className={x.id === item.id ? 'cur' : ''}>
+                  <Ic name={doneSet.has(x.id) ? 'check' : ITEM_ICON[x.type] || 'file-text'} />
+                  <Link to={`/stu/learn/item/${x.id}`}>{x.title}</Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      </div>
     </>
   );
 }
@@ -483,57 +600,108 @@ export function StuLearnPage() {
   if (!cohort) return null;
   const mods = (db.content[cohort.id] || []).filter((m) => m.published);
   const doneSet = new Set(db.done[`${ids.stu}|${cohort.id}`] || []);
+  const fs = facOfCohort(db, cohort);
+  const mates = rosterOf(db, cohort.id);
 
   return (
     <>
-      <PageHeader title="Learn" sub={`${cohort.name} · modules, lessons and quizzes`} />
+      <PageHeader
+        title={progTitle(db, cohort.prog)}
+        sub={`${cohort.name} · ${cohort.mode}`}
+        actions={
+          cohort.wa ? (
+            <a
+              className="btn btn-line btn-sm"
+              href={cohort.wa}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Ic name="message-circle" />
+              WhatsApp community
+            </a>
+          ) : undefined
+        }
+      />
+
       <ProgSwitchChips
         activeEnrols={activeEnrols}
         currentId={cohort.id}
         onChange={setSelectedCohort}
       />
 
-      {mods.map((m) => {
-        const doneCount = m.items.filter((it) => doneSet.has(it.id)).length;
-        return (
-          <Card
-            key={m.id}
-            title={`Week ${m.week}: ${m.title}`}
-            right={
-              <span className="muted small">
-                {doneCount} / {m.items.length} done
-              </span>
-            }
-          >
-            <ul className="items">
-              {m.items.map((it) => {
-                const done = doneSet.has(it.id);
-                return (
-                  <li key={it.id} className={done ? 'done' : ''}>
-                    <span className={`it ${it.type}`}>
-                      <Ic name={done ? 'check' : ITEM_ICON[it.type] || 'file-text'} />
-                    </span>
-                    <Link to={`/stu/learn/item/${it.id}`}>
-                      <b>{it.title}</b>
-                      <small style={{ display: 'block' }}>
-                        {it.type === 'video'
-                          ? `${it.mins || 15} mins`
-                          : it.type === 'assignment'
-                          ? `Due ${fD(m.due)}`
-                          : it.type === 'quiz'
-                          ? 'Timed quiz'
-                          : 'Reading'}
-                      </small>
-                    </Link>
-                    <Ic name="chevron-right" />
-                  </li>
-                );
-              })}
-            </ul>
+      <div className="cols c21">
+        <div>
+          {mods.map((m, i) => {
+            const dn = m.items.filter((it) => doneSet.has(it.id)).length;
+            const isComplete = dn === m.items.length;
+            return (
+              <Card
+                key={m.id}
+                title={
+                  <>
+                    <span className="mi">{i + 1}</span> {m.title}
+                  </>
+                }
+                right={
+                  <span
+                    className={`pl ${
+                      isComplete ? 'ok' : m.due < new Date() ? 'bad' : 'mute'
+                    }`}
+                  >
+                    {isComplete ? 'Complete' : dueTxt(m.due)}
+                  </span>
+                }
+              >
+                <Bar pct={m.items.length ? (dn / m.items.length) * 100 : 0} />
+                <ul className="items">
+                  {m.items.map((it) => {
+                    const done = doneSet.has(it.id);
+                    return (
+                      <li key={it.id} className={done ? 'done' : ''}>
+                        <span className={`it ${it.type}`}>
+                          <Ic name={done ? 'check' : ITEM_ICON[it.type] || 'file-text'} />
+                        </span>
+                        <Link to={`/stu/learn/item/${it.id}`}>
+                          <b>{it.title}</b>
+                        </Link>
+                        <small>
+                          {ITEM_TYPE_LABEL[it.type]}
+                          {it.mins ? ` · ${it.mins} min` : ''}
+                        </small>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            );
+          })}
+        </div>
+
+        <div>
+          <Card title={`Your facilitator${fs.length > 1 ? 's' : ''}`}>
+            {fs.map((f) => (
+              <div key={f.id} className="pc">
+                <Av name={f.name} size={40} />
+                <span>
+                  <b>{f.name}</b>
+                  <small>{f.role}</small>
+                </span>
+              </div>
+            ))}
           </Card>
-        );
-      })}
+
+          <Card title="Your cohort">
+            <div className="avs">
+              {mates.slice(0, 12).map((e) => (
+                <Av key={e.id} name={e.s.name} size={34} />
+              ))}
+            </div>
+            <p className="muted small" style={{ marginTop: 10 }}>
+              {mates.length} members in {cohort.name}
+            </p>
+          </Card>
+        </div>
+      </div>
     </>
   );
 }
-

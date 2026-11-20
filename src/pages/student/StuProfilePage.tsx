@@ -13,146 +13,170 @@ export function StuProfilePage() {
   const { toast } = useToast();
 
   const student = getStudent(db, ids.stu)!;
-  const [name, setName] = useState(student.name);
-  const [phone, setPhone] = useState(student.phone);
-  const [state, setState] = useState(student.state);
+  const [cur, setCur] = useState('');
   const [pw, setPw] = useState('');
-  const [emailNotif, setEmailNotif] = useState(student.notifPrefs?.email ?? true);
-  const [waNotif, setWaNotif] = useState(student.notifPrefs?.whatsapp ?? true);
-  const [remNotif, setRemNotif] = useState(student.notifPrefs?.reminders ?? true);
+  const [pw2, setPw2] = useState('');
+  const [errs, setErrs] = useState<{ cur?: string; pw?: string; pw2?: string }>({});
+  const [emailNotif, setEmailNotif] = useState(true);
+  const [waNotif, setWaNotif] = useState(true);
+  const [inAppNotif, setInAppNotif] = useState(true);
+
+  const handlePwChange = () => {
+    const nextErrs: { cur?: string; pw?: string; pw2?: string } = {};
+    if (!cur) nextErrs.cur = 'Enter your current password';
+    if (pw.length < 8) nextErrs.pw = 'Use at least 8 characters';
+    if (pw !== pw2) nextErrs.pw2 = 'The passwords do not match';
+    setErrs(nextErrs);
+    if (Object.keys(nextErrs).length) return;
+    setCur('');
+    setPw('');
+    setPw2('');
+    toast('Password updated');
+  };
 
   return (
     <>
-      <PageHeader title="Profile" sub="Your details, password and preferences." />
+      <PageHeader title="Profile and settings" />
 
       <div className="cols c2">
-        <Card
-          title="Personal details"
-          right={
-            <button
-              type="button"
-              className="btn btn-brand btn-sm"
-              onClick={() => {
-                updateDb((draft) => {
-                  const target = draft.students.find((x) => x.id === student.id);
-                  if (target) {
-                    target.name = name.trim() || target.name;
-                    target.phone = phone;
-                    target.state = state;
-                  }
-                });
-                toast('Profile updated');
-              }}
-            >
-              Save
-            </button>
-          }
-        >
+        <Card title="About you">
           <div className="pc big">
-            <Av name={student.name} size={52} />
+            <Av name={student.name} size={56} />
             <span>
               <b>{student.name}</b>
-              <small>{student.email}</small>
+              <small>
+                {student.email}
+                <br />
+                {student.phone} · {student.state}
+              </small>
             </span>
-          </div>
-          <div className="fld">
-            <label>Full name</label>
-            <input className="inp" value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <div className="fld">
-            <label>Phone</label>
-            <input className="inp" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          </div>
-          <div className="fld">
-            <label>State</label>
-            <input className="inp" value={state} onChange={(e) => setState(e.target.value)} />
           </div>
         </Card>
 
-        <div>
-          <Card title="Change password">
-            <div className="fld">
-              <label>New password</label>
-              <input
-                type="password"
-                className="inp"
-                placeholder="At least 8 characters"
-                value={pw}
-                onChange={(e) => setPw(e.target.value)}
-              />
-            </div>
+        <Card title="Change password">
+          <div className="fld">
+            <label>Current password</label>
+            <input
+              type="password"
+              className="inp"
+              value={cur}
+              onChange={(e) => setCur(e.target.value)}
+            />
+            {errs.cur && <span className="emsg">{errs.cur}</span>}
+          </div>
+          <div className="fld">
+            <label>New password</label>
+            <input
+              type="password"
+              className="inp"
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+            />
+            <span className="hint">At least 8 characters</span>
+            {errs.pw && <span className="emsg">{errs.pw}</span>}
+          </div>
+          <div className="fld">
+            <label>Confirm new password</label>
+            <input
+              type="password"
+              className="inp"
+              value={pw2}
+              onChange={(e) => setPw2(e.target.value)}
+            />
+            {errs.pw2 && <span className="emsg">{errs.pw2}</span>}
+          </div>
+          <button
+            type="button"
+            className="btn btn-brand btn-sm"
+            style={{ marginTop: 12 }}
+            onClick={handlePwChange}
+          >
+            Update password
+          </button>
+        </Card>
+      </div>
+
+      <div className="cols c2">
+        <Card title="Notifications">
+          <div className="swrow">
+            <b>Email</b>
             <button
               type="button"
-              className="btn btn-line btn-sm"
+              className={`swt ${emailNotif ? 'on' : ''}`}
+              aria-pressed={emailNotif}
+              aria-label="Email"
               onClick={() => {
-                if (pw.length < 8) {
-                  toast('Use at least 8 characters', 'circle-alert');
-                  return;
-                }
-                setPw('');
-                toast('Password updated');
+                setEmailNotif((v) => !v);
+                toast('Preference saved');
               }}
-            >
-              Update password
-            </button>
-          </Card>
+            />
+          </div>
+          <div className="swrow">
+            <b>WhatsApp</b>
+            <button
+              type="button"
+              className={`swt ${waNotif ? 'on' : ''}`}
+              aria-pressed={waNotif}
+              aria-label="WhatsApp"
+              onClick={() => {
+                setWaNotif((v) => !v);
+                toast('Preference saved');
+              }}
+            />
+          </div>
+          <div className="swrow">
+            <b>In-app</b>
+            <button
+              type="button"
+              className={`swt ${inAppNotif ? 'on' : ''}`}
+              aria-pressed={inAppNotif}
+              aria-label="In-app"
+              onClick={() => {
+                setInAppNotif((v) => !v);
+                toast('Preference saved');
+              }}
+            />
+          </div>
+        </Card>
 
-          <Card title="Notifications & consent">
-            <div className="swrow">
-              <Ic name="mail" />
-              <b>Email updates</b>
-              <button
-                type="button"
-                className={`swt ${emailNotif ? 'on' : ''}`}
-                onClick={() => setEmailNotif((v) => !v)}
-              />
-            </div>
-            <div className="swrow">
-              <Ic name="message-square" />
-              <b>WhatsApp messages</b>
-              <button
-                type="button"
-                className={`swt ${waNotif ? 'on' : ''}`}
-                onClick={() => setWaNotif((v) => !v)}
-              />
-            </div>
-            <div className="swrow">
-              <Ic name="bell" />
-              <b>Deadline reminders</b>
-              <button
-                type="button"
-                className={`swt ${remNotif ? 'on' : ''}`}
-                onClick={() => setRemNotif((v) => !v)}
-              />
-            </div>
-            <div className="swrow">
-              <Ic name="user-check" />
-              <b>Feature my profile in the TFN Talent Directory</b>
-              <button
-                type="button"
-                className={`swt ${student.talentOptIn ? 'on' : ''}`}
-                onClick={() => {
-                  const next = !student.talentOptIn;
-                  updateDb((draft) => {
-                    const target = draft.students.find((x) => x.id === student.id);
-                    if (target) target.talentOptIn = next;
-                    const t = draft.cms.talent.items.find((i) => i.title === student.name);
-                    if (t) t.consent = next;
-                  });
-                  logAct(
-                    student.name,
-                    `${next ? 'gave' : 'withdrew'} consent to a talent profile`,
-                    'user-check',
-                    'people'
-                  );
-                  toast(next ? 'Thanks. Consent recorded.' : 'Consent withdrawn');
-                }}
-              />
-            </div>
-          </Card>
-        </div>
+        <Card title="Portfolio and talent profile">
+          <p className="muted" style={{ marginBottom: 8 }}>
+            Show your best work to employers on the TFN talent directory. You stay in control, and
+            the academy only publishes your profile with your consent.
+          </p>
+          <div className="swrow">
+            <b>Allow TFN to show my profile to employers</b>
+            <button
+              type="button"
+              className={`swt ${student.talentOptIn ? 'on' : ''}`}
+              aria-pressed={student.talentOptIn}
+              aria-label="Talent profile consent"
+              onClick={() => {
+                const next = !student.talentOptIn;
+                updateDb((draft) => {
+                  const target = draft.students.find((x) => x.id === student.id);
+                  if (target) target.talentOptIn = next;
+                  const t = draft.cms.talent.items.find((i) => i.title === student.name);
+                  if (t) t.consent = next;
+                });
+                logAct(
+                  student.name,
+                  `${next ? 'gave' : 'withdrew'} consent to a talent profile`,
+                  'user-check',
+                  'people'
+                );
+                toast(next ? 'Thanks. Consent recorded.' : 'Consent withdrawn');
+              }}
+            />
+          </div>
+          {student.talentOptIn && (
+            <p className="small" style={{ marginTop: 8 }}>
+              <Ic name="circle-check" /> Your profile is visible to the content team for review.
+              They will contact you before publishing.
+            </p>
+          )}
+        </Card>
       </div>
     </>
   );
 }
-

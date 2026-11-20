@@ -3,23 +3,25 @@ import { useAuth } from '@/app/providers/AuthContext';
 import { useOverlay } from '@/app/providers/OverlayContext';
 import { usePlatformData } from '@/app/providers/PlatformDataContext';
 import { useToast } from '@/app/providers/ToastContext';
-import { cohortsOfFac, getCohort, getStudent, toGrade } from '@/data/selectors';
-import { Ic } from '@/shared/components/Icon';
+import { cohortsOfFac, getCohort, getFac, getStudent, itemTitle, toGrade } from '@/data/selectors';
 import { Av } from '@/shared/components/ui/Avatar';
 import { DataTable } from '@/shared/components/ui/DataTable';
 import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
-import { Pill } from '@/shared/components/ui/StatusPill';
 import { TabsBar } from '@/shared/components/ui/TabsBar';
 import { ago } from '@/shared/utils/format';
 
-function GradeDrawer({ subId }: { subId: string }) {
+export function GradeDrawer({ subId }: { subId: string }) {
   const { db, updateDb, logAct } = usePlatformData();
+  const { ids } = useAuth();
   const { closeOverlays } = useOverlay();
   const { toast } = useToast();
 
+  const fac = getFac(db, ids.fac) || db.facs[0];
   const sub = db.subs.find((x) => x.id === subId);
   const stu = sub ? getStudent(db, sub.sid) : undefined;
-  const [score, setScore] = useState(sub?.score !== null && sub?.score !== undefined ? String(sub.score) : '80');
+  const [score, setScore] = useState(
+    sub?.score !== null && sub?.score !== undefined ? String(sub.score) : ''
+  );
   const [feedback, setFeedback] = useState(sub?.feedback || '');
   const [err, setErr] = useState('');
 
@@ -27,8 +29,8 @@ function GradeDrawer({ subId }: { subId: string }) {
 
   const handleSave = () => {
     const sc = Number(score);
-    if (score === '' || Number.isNaN(sc) || sc < 0 || sc > sub.max) {
-      setErr(`Enter a score from 0 to ${sub.max}`);
+    if (score === '' || Number.isNaN(sc) || sc < 0 || sc > 100) {
+      setErr('Enter a score from 0 to 100');
       return;
     }
     updateDb((draft) => {
@@ -38,71 +40,83 @@ function GradeDrawer({ subId }: { subId: string }) {
         target.feedback = feedback;
         target.status = 'Graded';
       }
+      const st = draft.students.find((x) => x.id === stu.id);
+      if (st) st.points += 15;
     });
-    logAct('Emeka Nwosu', `graded ${stu.name}'s submission (${sc}/${sub.max})`, 'clipboard-check', 'grading');
+    logAct(
+      fac.name,
+      `graded ${stu.name}'s ${itemTitle(db, sub.item)} (${sc})`,
+      'clipboard-check',
+      'learning'
+    );
     closeOverlays();
-    toast(`Grade saved for ${stu.name}`);
+    toast(`Graded. ${stu.name} can see the result.`);
   };
 
   return (
     <>
       <div className="dh">
-        <Av name={stu.name} size={44} />
+        <Av name={stu.name} size={48} />
         <div>
           <h3>{stu.name}</h3>
-          <small>{getCohort(db, sub.cohort)?.name}</small>
+          <small>
+            {getCohort(db, sub.cohort)?.name} · submitted {ago(sub.at)}
+          </small>
         </div>
-        <Pill status={sub.status} />
       </div>
 
       <div className="dsec">
-        <h5>Student submission</h5>
+        <h5>Work</h5>
+        <p>
+          <b>{itemTitle(db, sub.item)}</b>
+        </p>
+      </div>
+
+      <div className="dsec">
+        <h5>Student's submission</h5>
         <p>{sub.text}</p>
         {sub.link && (
-          <p style={{ marginTop: 8 }}>
+          <p>
             <a href={sub.link} target="_blank" rel="noopener noreferrer">
-              <Ic name="external-link" /> {sub.link}
+              {sub.link}
             </a>
           </p>
         )}
-        {sub.file && (
-          <div className="post-att">
-            <Ic name="paperclip" />
-            <span>{sub.file}</span>
-          </div>
-        )}
       </div>
 
-      <div className="fld">
-        <label>Score (out of {sub.max})</label>
-        <input
-          type="number"
-          className="inp"
-          value={score}
-          onChange={(e) => {
-            setScore(e.target.value);
-            setErr('');
-          }}
-        />
-        {err && <span className="emsg">{err}</span>}
+      <div className="dsec">
+        <div className="fld">
+          <label>Score out of {sub.max}</label>
+          <input
+            type="number"
+            className="inp"
+            placeholder="0 to 100"
+            value={score}
+            onChange={(e) => {
+              setScore(e.target.value);
+              setErr('');
+            }}
+          />
+          {err && <span className="emsg">{err}</span>}
+        </div>
+        <div className="fld">
+          <label>Feedback to the student</label>
+          <textarea
+            className="inp"
+            rows={4}
+            placeholder="What went well and what to improve"
+            value={feedback}
+            onChange={(e) => setFeedback(e.target.value)}
+          />
+        </div>
       </div>
 
-      <div className="fld">
-        <label>Feedback for the student</label>
-        <textarea
-          className="inp"
-          rows={4}
-          value={feedback}
-          onChange={(e) => setFeedback(e.target.value)}
-        />
-      </div>
-
-      <div className="mf">
-        <button type="button" className="btn btn-line" onClick={closeOverlays}>
-          Cancel
-        </button>
+      <div className="row">
         <button type="button" className="btn btn-brand" onClick={handleSave}>
           Save grade
+        </button>
+        <button type="button" className="btn btn-line" onClick={closeOverlays}>
+          Cancel
         </button>
       </div>
     </>
@@ -110,29 +124,40 @@ function GradeDrawer({ subId }: { subId: string }) {
 }
 
 function AdjustAttemptModal({ attemptId }: { attemptId: string }) {
-  const { db, updateDb } = usePlatformData();
+  const { db, updateDb, logAct } = usePlatformData();
+  const { ids } = useAuth();
   const { closeOverlays } = useOverlay();
   const { toast } = useToast();
 
+  const fac = getFac(db, ids.fac) || db.facs[0];
   const attempt = db.attempts.find((a) => a.id === attemptId);
   const [score, setScore] = useState(attempt ? String(attempt.score) : '0');
+  const [total, setTotal] = useState(attempt ? String(attempt.total) : '1');
 
   if (!attempt) return null;
   const stu = getStudent(db, attempt.sid);
 
   return (
     <>
-      <p className="muted" style={{ marginBottom: 12 }}>
-        {stu?.name} · {db.quizzes[attempt.qz]?.title || attempt.qz}
-      </p>
-      <div className="fld">
-        <label>Score (out of {attempt.total})</label>
-        <input
-          type="number"
-          className="inp"
-          value={score}
-          onChange={(e) => setScore(e.target.value)}
-        />
+      <div className="fgrid">
+        <div className="fld">
+          <label>Correct answers</label>
+          <input
+            type="number"
+            className="inp"
+            value={score}
+            onChange={(e) => setScore(e.target.value)}
+          />
+        </div>
+        <div className="fld">
+          <label>Total questions</label>
+          <input
+            type="number"
+            className="inp"
+            value={total}
+            onChange={(e) => setTotal(e.target.value)}
+          />
+        </div>
       </div>
       <div className="mf">
         <button type="button" className="btn btn-line" onClick={closeOverlays}>
@@ -142,16 +167,24 @@ function AdjustAttemptModal({ attemptId }: { attemptId: string }) {
           type="button"
           className="btn btn-brand"
           onClick={() => {
-            const sc = Math.max(0, Math.min(attempt.total, Number(score) || 0));
             updateDb((draft) => {
               const target = draft.attempts.find((a) => a.id === attemptId);
-              if (target) target.score = sc;
+              if (target) {
+                target.score = Number(score) || 0;
+                target.total = Number(total) || target.total;
+              }
             });
+            logAct(
+              fac.name,
+              `adjusted ${stu?.name || attempt.sid}'s quiz score`,
+              'clipboard-list',
+              'learning'
+            );
             closeOverlays();
-            toast('Quiz score updated');
+            toast('Score adjusted');
           }}
         >
-          Save score
+          Save
         </button>
       </div>
     </>
@@ -162,50 +195,63 @@ export function FacGradingPage() {
   const { db } = usePlatformData();
   const { ids } = useAuth();
   const { openDrawer, openModal } = useOverlay();
-  const [tab, setTab] = useState('todo');
+  const [tab, setTab] = useState('queue');
 
   const fid = ids.fac;
   const cids = new Set(cohortsOfFac(db, fid).map((c) => c.id));
   const pending = toGrade(db, fid);
   const graded = db.subs
     .filter((s) => s.status === 'Graded' && cids.has(s.cohort))
-    .slice(0, 15);
-  const attempts = db.attempts.filter((a) => cids.has(a.cohort));
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .slice(0, 12);
+  const attempts = db.attempts
+    .filter((a) => cids.has(a.cohort))
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .slice(0, 30);
 
   return (
     <>
       <PageHeader
         title="Grading queue"
-        sub="Submissions and quiz attempts across your cohorts."
+        sub="Review submissions and give feedback. Students see grades straight away."
       />
 
       <TabsBar
         tabs={[
-          { id: 'todo', label: 'To grade', count: pending.length },
-          { id: 'quizzes', label: 'Quiz attempts', count: attempts.length },
+          { id: 'queue', label: 'To grade', count: pending.length },
+          { id: 'attempts', label: 'Quiz attempts', count: attempts.length },
           { id: 'done', label: 'Recently graded', count: graded.length },
         ]}
         active={tab}
         onChange={setTab}
       />
 
-      {tab === 'todo' && (
+      {tab === 'queue' && (
         <Card>
           <DataTable
             rows={pending}
             rowKey={(s) => s.id}
-            emptyTitle="All caught up"
-            emptyText="No submissions waiting to be graded."
+            onRowClick={(s) => openDrawer('Grade submission', () => <GradeDrawer subId={s.id} />)}
+            emptyTitle="Nothing to grade"
+            emptyText="New submissions appear here."
             emptyIcon="circle-check"
             cols={[
               {
                 header: 'Student',
-                render: (s) => getStudent(db, s.sid)?.name || s.sid,
+                render: (s) => {
+                  const stu = getStudent(db, s.sid);
+                  return (
+                    <div className="pc">
+                      <Av name={stu?.name || s.sid} size={30} />
+                      <span>
+                        <b>{stu?.name || s.sid}</b>
+                        <small>{getCohort(db, s.cohort)?.name || s.cohort}</small>
+                      </span>
+                    </div>
+                  );
+                },
               },
-              {
-                header: 'Cohort',
-                render: (s) => getCohort(db, s.cohort)?.name || s.cohort,
-              },
+              { header: 'Work', render: (s) => itemTitle(db, s.item) },
               { header: 'Submitted', render: (s) => ago(s.at) },
               {
                 header: '',
@@ -214,7 +260,10 @@ export function FacGradingPage() {
                   <button
                     type="button"
                     className="btn btn-brand btn-sm"
-                    onClick={() => openDrawer('Grade submission', () => <GradeDrawer subId={s.id} />)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openDrawer('Grade submission', () => <GradeDrawer subId={s.id} />);
+                    }}
                   >
                     Grade
                   </button>
@@ -225,18 +274,40 @@ export function FacGradingPage() {
         </Card>
       )}
 
-      {tab === 'quizzes' && (
-        <Card>
+      {tab === 'attempts' && (
+        <Card title="Quiz attempts">
           <DataTable
             rows={attempts}
             rowKey={(a) => a.id}
             emptyTitle="No quiz attempts yet"
+            emptyText="Attempts appear here as students complete quizzes."
             cols={[
-              { header: 'Student', render: (a) => getStudent(db, a.sid)?.name || a.sid },
-              { header: 'Quiz', render: (a) => db.quizzes[a.qz]?.title || a.qz },
+              {
+                header: 'Student',
+                render: (a) => {
+                  const stu = getStudent(db, a.sid);
+                  return (
+                    <div className="pc">
+                      <Av name={stu?.name || a.sid} size={30} />
+                      <span>
+                        <b>{stu?.name || a.sid}</b>
+                        <small>{getCohort(db, a.cohort)?.name || a.cohort}</small>
+                      </span>
+                    </div>
+                  );
+                },
+              },
+              { header: 'Quiz', render: (a) => itemTitle(db, a.qz) },
               {
                 header: 'Score',
-                render: (a) => `${a.score} / ${a.total} (${Math.round((a.score / a.total) * 100)}%)`,
+                render: (a) => (
+                  <>
+                    <b>{Math.round((a.score / a.total) * 100)}%</b>
+                    <small className="sub">
+                      {a.score} of {a.total}
+                    </small>
+                  </>
+                ),
               },
               { header: 'Taken', render: (a) => ago(a.at) },
               {
@@ -250,7 +321,7 @@ export function FacGradingPage() {
                       openModal('Adjust quiz score', () => <AdjustAttemptModal attemptId={a.id} />)
                     }
                   >
-                    Adjust
+                    Adjust score
                   </button>
                 ),
               },
@@ -266,9 +337,9 @@ export function FacGradingPage() {
             rowKey={(s) => s.id}
             cols={[
               { header: 'Student', render: (s) => getStudent(db, s.sid)?.name || s.sid },
-              { header: 'Cohort', render: (s) => getCohort(db, s.cohort)?.name || s.cohort },
-              { header: 'Score', render: (s) => `${s.score} / ${s.max}` },
-              { header: 'Feedback', render: (s) => s.feedback || '-' },
+              { header: 'Work', render: (s) => itemTitle(db, s.item) },
+              { header: 'Score', render: (s) => <b>{s.score}</b> },
+              { header: 'Feedback', render: (s) => (s.feedback || '').slice(0, 60) },
             ]}
           />
         </Card>
@@ -276,4 +347,3 @@ export function FacGradingPage() {
     </>
   );
 }
-

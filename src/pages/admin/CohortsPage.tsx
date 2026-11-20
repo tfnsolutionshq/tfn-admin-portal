@@ -642,6 +642,7 @@ export function CohortsPage() {
           cols={[
             {
               header: 'Cohort',
+              className: 'col-cohort',
               render: (c) => (
                 <>
                   <b>{c.name}</b>
@@ -649,14 +650,16 @@ export function CohortsPage() {
                 </>
               ),
             },
-            { header: 'Mode', render: (c) => c.mode },
-            { header: 'Dates', render: (c) => `${fD(c.start)} to ${fD(c.end)}` },
+            { header: 'Mode', className: 'nowrap', render: (c) => c.mode },
+            { header: 'Dates', className: 'nowrap', render: (c) => `${fD(c.start)} to ${fD(c.end)}` },
             {
               header: 'Facilitator',
+              className: 'nowrap',
               render: (c) => facOfCohort(db, c).map((f) => f.name).join(', ') || 'Unassigned',
             },
             {
               header: 'Seats',
+              className: 'nowrap',
               render: (c) => (
                 <div className="seatc">
                   <Bar
@@ -669,7 +672,7 @@ export function CohortsPage() {
                 </div>
               ),
             },
-            { header: 'Status', render: (c) => <Pill status={c.status} /> },
+            { header: 'Status', className: 'nowrap', render: (c) => <Pill status={c.status} /> },
           ]}
         />
       </Card>

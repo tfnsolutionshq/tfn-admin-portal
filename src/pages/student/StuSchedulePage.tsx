@@ -1,91 +1,87 @@
 import { useAuth } from '@/app/providers/AuthContext';
 import { usePlatformData } from '@/app/providers/PlatformDataContext';
 import { useToast } from '@/app/providers/ToastContext';
+import { getCohort } from '@/data/selectors';
 import { Ic } from '@/shared/components/Icon';
 import { SessionCard } from '@/shared/components/SessionCard';
-import { DataTable } from '@/shared/components/ui/DataTable';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { Pill } from '@/shared/components/ui/StatusPill';
 import { fD } from '@/shared/utils/format';
 import { downloadSessionIcs } from '@/shared/utils/ics';
-import { ProgSwitchChips, useStudentCohort } from './studentHelpers';
 
 export function StuSchedulePage() {
   const { db } = usePlatformData();
   const { ids } = useAuth();
   const { toast } = useToast();
-  const { activeEnrols, cohort, setSelectedCohort } = useStudentCohort();
 
-  if (!cohort) return null;
+  const activeCohorts = db.enrols
+    .filter((e) => e.sid === ids.stu && e.status === 'Active' && e.cohort)
+    .map((e) => e.cohort!);
 
-  const upcoming = db.sessions
-    .filter((s) => s.cohort === cohort.id && !s.past)
-    .sort((a, b) => a.start.getTime() - b.start.getTime());
-  const past = db.sessions
-    .filter((s) => s.cohort === cohort.id && s.past)
+  const all = db.sessions.filter((s) => activeCohorts.includes(s.cohort));
+  const up = all
+    .filter((s) => !s.past)
+    .sort((a, b) => a.start.getTime() - b.start.getTime())
+    .slice(0, 10);
+  const past = all
+    .filter((s) => s.past)
     .sort((a, b) => b.start.getTime() - a.start.getTime())
-    .slice(0, 8);
+    .slice(0, 6);
 
   return (
     <>
-      <PageHeader title="Schedule" sub={`${cohort.name} · live sessions and attendance`} />
-      <ProgSwitchChips
-        activeEnrols={activeEnrols}
-        currentId={cohort.id}
-        onChange={setSelectedCohort}
-      />
+      <PageHeader title="Schedule" sub="Your upcoming sessions across every programme." />
 
-      <Card title="Upcoming sessions">
-        {upcoming.length ? (
-          upcoming.map((s) => (
-            <SessionCard
-              key={s.id}
-              session={s}
-              actions={
-                <button
-                  type="button"
-                  className="btn btn-line btn-sm"
-                  onClick={() => {
-                    downloadSessionIcs(s);
-                    toast('Added to your calendar file');
-                  }}
-                >
-                  <Ic name="calendar-days" />
-                  Add to calendar
-                </button>
-              }
-            />
-          ))
-        ) : (
-          <EmptyState title="No upcoming sessions" icon="calendar-days" />
-        )}
-      </Card>
+      <div className="cols c21">
+        <Card title="Upcoming">
+          {up.length ? (
+            up.map((s) => (
+              <SessionCard
+                key={s.id}
+                session={s}
+                showCohort
+                actions={
+                  <button
+                    type="button"
+                    className="btn btn-line btn-sm"
+                    onClick={() => {
+                      downloadSessionIcs(s);
+                      toast('Added to your calendar file');
+                    }}
+                  >
+                    <Ic name="calendar-days" />
+                    Calendar
+                  </button>
+                }
+              />
+            ))
+          ) : (
+            <EmptyState title="No sessions scheduled" icon="calendar-days" />
+          )}
+        </Card>
 
-      <Card title="Recent attendance">
-        <DataTable
-          rows={past}
-          rowKey={(s) => s.id}
-          cols={[
-            { header: 'Session', render: (s) => <b>{s.title}</b> },
-            { header: 'Date', render: (s) => fD(s.start) },
-            {
-              header: 'Status',
-              render: (s) => {
-                const rec = db.att[s.id]?.[ids.stu];
-                return rec === true ? (
-                  <Pill status="Present" />
-                ) : rec === false ? (
-                  <Pill status="Absent" />
-                ) : (
-                  <Pill status="Draft" text="Not marked" />
-                );
-              },
-            },
-          ]}
-        />
-      </Card>
+        <Card title="Recent sessions">
+          {past.length ? (
+            past.map((s) => {
+              const present = Boolean(db.att[s.id]?.[ids.stu]);
+              return (
+                <div key={s.id} className="enr">
+                  <div>
+                    <b>{s.title.split(': ')[1] || s.title}</b>
+                    <small>
+                      {fD(s.start)} · {getCohort(db, s.cohort)?.name}
+                    </small>
+                  </div>
+                  <Pill status={present ? 'Present' : 'Absent'} />
+                </div>
+              );
+            })
+          ) : (
+            <EmptyState title="Nothing yet" icon="clock" />
+          )}
+        </Card>
+      </div>
     </>
   );
 }
-

@@ -204,3 +204,27 @@ export function toGradeCount(db: PlatformDB, fid: string): number {
   return toGrade(db, fid).length;
 }
 
+export function itemTitle(db: PlatformDB, id: string): string {
+  for (const cid of Object.keys(db.content)) {
+    for (const m of db.content[cid]) {
+      const it = m.items.find((i) => i.id === id);
+      if (it) return it.title;
+    }
+  }
+  return id;
+}
+
+export function pctOf(db: PlatformDB, e: Enrolment, cid: string): number {
+  return e.sid === 's1' ? progressOf(db, 's1', cid) : e.progress;
+}
+
+export function atRisk(db: PlatformDB, cid: string) {
+  const c = getCohort(db, cid);
+  if (!c || c.status !== 'Running') return [];
+  return rosterOf(db, cid).filter(
+    (e) =>
+      e.status === 'Active' &&
+      (pctOf(db, e, cid) < 35 || (Date.now() - e.last.getTime()) / 86400000 > 5)
+  );
+}
+

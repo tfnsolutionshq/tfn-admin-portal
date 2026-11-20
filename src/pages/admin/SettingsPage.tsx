@@ -339,7 +339,7 @@ export function SettingsPage() {
         <Card
           title="Roles and access"
           right={
-            <div className="row">
+            <>
               <button
                 type="button"
                 className="btn btn-line btn-sm"
@@ -373,7 +373,7 @@ export function SettingsPage() {
               >
                 Save changes
               </button>
-            </div>
+            </>
           }
         >
           <p className="muted" style={{ marginBottom: 14 }}>

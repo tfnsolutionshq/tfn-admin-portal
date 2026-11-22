@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import loginBg from '@/assets/login-bg.jpg';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useTheme } from '@/app/providers/ThemeContext';
 import { DEMO_USERS } from '@/data/constants';
@@ -36,6 +37,8 @@ export function LoginPage() {
 
   return (
     <div className={`login-wrap ${isAdmin ? 'login-admin' : 'login-learn'}`}>
+      <img src={loginBg} alt="" className="login-bg-img" aria-hidden="true" />
+      <div className="login-bg-overlay" aria-hidden="true" />
       <header className="ch-top">
         <Link className="sb-brand" to="/">
           <span className="mark">TFN</span>
@@ -56,9 +59,6 @@ export function LoginPage() {
 
       <div className="login-mid">
         <div className="login-card">
-          <span className="pl lt" style={{ marginBottom: 14 }}>
-            Clickable prototype
-          </span>
           <h1>{isAdmin ? 'Sign in to the back office' : 'Sign in to your portal'}</h1>
           <p className="muted" style={{ marginBottom: 22 }}>
             Pick a demo account below — this is a prototype, so your password is prefilled for you.

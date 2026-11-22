@@ -141,22 +141,24 @@ export function ClassroomView({
           )}
           <div className="comp-f">
             <CustomDropdown value={postKind} options={kinds} onChange={setPostKind} placeholder="Type" />
-            <label className="btn btn-line btn-sm" style={{ cursor: 'pointer' }}>
-              <Ic name="paperclip" />
-              Attach
-              <input
-                type="file"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) setPostAttach(f.name);
-                }}
-              />
-            </label>
-            <button type="button" className="btn btn-brand btn-sm" onClick={handleSend}>
-              <Ic name="send" />
-              Post to {cohort.name}
-            </button>
+            <div className="row" style={{ gap: 8 }}>
+              <label className="btn btn-line btn-sm" style={{ cursor: 'pointer' }}>
+                <Ic name="paperclip" />
+                Attach
+                <input
+                  type="file"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setPostAttach(f.name);
+                  }}
+                />
+              </label>
+              <button type="button" className="btn btn-brand btn-sm" onClick={handleSend}>
+                <Ic name="send" />
+                Post to {cohort.name}
+              </button>
+            </div>
           </div>
         </div>
       </div>

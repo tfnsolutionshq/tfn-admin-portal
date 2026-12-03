@@ -4,6 +4,7 @@ import { useActivityLogQuery } from '@/hooks/queries';
 import { Ic } from '@/shared/components/Icon';
 import { Pagination, SearchBox } from '@/shared/components/ui/DataTable';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { Loader } from '@/shared/components/ui/Loader';
 import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { ChipsBar } from '@/shared/components/ui/TabsBar';
 import { ago } from '@/shared/utils/format';
@@ -82,7 +83,7 @@ export function ActivityPage() {
 
       <Card>
         {activityQ.isLoading ? (
-          <p className="muted">Loading activity…</p>
+          <Loader label="Loading activity…" />
         ) : rows.length ? (
           <>
             <ul className="feed big">

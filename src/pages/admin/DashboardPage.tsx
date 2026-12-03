@@ -12,6 +12,7 @@ import { BarChart, HorizontalBars } from '@/shared/components/ui/Charts';
 import { DataTable } from '@/shared/components/ui/DataTable';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { KpiCard } from '@/shared/components/ui/KpiCard';
+import { Loader } from '@/shared/components/ui/Loader';
 import { Bar, Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { Pill } from '@/shared/components/ui/StatusPill';
 import { ago, ngn } from '@/shared/utils/format';
@@ -372,7 +373,7 @@ export function DashboardPage() {
         <div>
           <Card title="Needs your attention">
             {dashQuery.isLoading ? (
-              <p className="muted">Loading items…</p>
+              <Loader size="sm" label="Loading items…" />
             ) : attention.length ? (
               <ul className="todo">
                 {attention.map((item) => (
@@ -405,7 +406,7 @@ export function DashboardPage() {
               }
             >
               {dashQuery.isLoading ? (
-                <p className="muted">Loading cohorts…</p>
+                <Loader size="sm" label="Loading cohorts…" />
               ) : (
                 <DataTable
                   rows={cohortRows}
@@ -467,7 +468,7 @@ export function DashboardPage() {
         <div>
           <Card title="Recent activity" right={<Link to="/admin/activity">View all</Link>}>
             {activityQuery.isLoading && !recentActivity.length ? (
-              <p className="muted">Loading activity…</p>
+              <Loader size="sm" label="Loading activity…" />
             ) : recentActivity.length ? (
               <ul className="feed">
                 {recentActivity.map((a) => (
@@ -487,7 +488,7 @@ export function DashboardPage() {
 
           <Card title="Learners by programme">
             {dashQuery.isLoading || (learnersReportQ.isLoading && !byProg.length) ? (
-              <p className="muted">Loading chart…</p>
+              <Loader size="sm" label="Loading chart…" />
             ) : byProg.length ? (
               <BarChart data={byProg} height={120} label="Learners by programme" />
             ) : (
@@ -501,7 +502,7 @@ export function DashboardPage() {
         {canAccess('hub') && (
           <Card title="Hub right now" right={<Link to="/admin/hub">Open hub</Link>}>
             {dashQuery.isLoading || (hubOccReportQ.isLoading && !spaces.length) ? (
-              <p className="muted">Loading hub occupancy…</p>
+              <Loader size="sm" label="Loading hub occupancy…" />
             ) : spaces.length ? (
               <div className="hubnow">
                 {spaces.map((sp) => (
@@ -521,7 +522,7 @@ export function DashboardPage() {
 
         <Card title="Funnel this month">
           {dashQuery.isLoading || (funnelReportQ.isLoading && !funnelData.length) ? (
-            <p className="muted">Loading funnel…</p>
+            <Loader size="sm" label="Loading funnel…" />
           ) : funnelData.length ? (
             <HorizontalBars data={funnelData} />
           ) : (

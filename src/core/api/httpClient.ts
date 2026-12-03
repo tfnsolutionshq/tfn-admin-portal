@@ -212,8 +212,8 @@ export class HttpClient {
     return this.request<T>('PATCH', path, body, headers);
   }
 
-  delete<T>(path: string, headers?: HeadersInit) {
-    return this.request<T>('DELETE', path, undefined, headers);
+  delete<T>(path: string, body?: unknown, headers?: HeadersInit) {
+    return this.request<T>('DELETE', path, body, headers);
   }
 }
 

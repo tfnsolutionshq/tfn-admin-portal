@@ -2,12 +2,11 @@ import React from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/app/providers/AuthContext';
-import { usePlatformData } from '@/app/providers/PlatformDataContext';
 import { getDefaultRouteForUser, type AdminPermissionArea } from '@/core/api/auth.types';
-import { stuMode } from '@/data/selectors';
 import type { PortalRole } from '@/data/types';
 import { Shell } from '@/shared/components/layout/Shell';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { Loader } from '@/shared/components/ui/Loader';
 import { ActivityPage } from '@/pages/admin/ActivityPage';
 import { AdmissionsPage } from '@/pages/admin/AdmissionsPage';
 import { CertificatesPage } from '@/pages/admin/CertificatesPage';
@@ -32,8 +31,6 @@ import { FacGradingPage } from '@/pages/facilitator/FacGradingPage';
 import { FacSchedulePage } from '@/pages/facilitator/FacSchedulePage';
 import { FacTodayPage } from '@/pages/facilitator/FacTodayPage';
 import { NotFoundPage } from '@/pages/not-found/NotFoundPage';
-import { ApplicantView } from '@/pages/student/ApplicantView';
-import { SetPasswordPage } from '@/pages/student/SetPasswordPage';
 import { StuCertificatesPage } from '@/pages/student/StuCertificatesPage';
 import { StuClassroomPage } from '@/pages/student/StuClassroomPage';
 import { StuItemPage, StuLearnPage } from '@/pages/student/StuLearnPage';
@@ -61,8 +58,8 @@ function PortalPage({
 
   if (isLoading) {
     return (
-      <div className="bare" style={{ display: 'grid', placeItems: 'center' }}>
-        <p className="muted">Loading your workspace…</p>
+      <div className="bare">
+        <Loader fullScreen size="lg" label="Loading your workspace…" />
       </div>
     );
   }
@@ -119,21 +116,7 @@ function StudentPortalGate({
   title: string;
   children: React.ReactNode;
 }) {
-  const { db } = usePlatformData();
-  const { ids } = useAuth();
-  const mode = stuMode(db, ids.stu);
-
-  if (mode === 'setpass') {
-    return <SetPasswordPage />;
-  }
-  if (mode === 'applicant' && !['payments', 'certificates', 'profile'].includes(page)) {
-    return (
-      <PortalPage role="stu" title="My application">
-        <ApplicantView />
-      </PortalPage>
-    );
-  }
-  if (mode === 'waiting' && !['payments', 'certificates', 'profile'].includes(page)) {
+  if (!['payments', 'certificates', 'profile'].includes(page)) {
     return (
       <PortalPage role="stu" title="My status">
         <WaitingView />
@@ -152,6 +135,7 @@ export function AppRouter() {
   return (
     <Routes>
       <Route path="/" element={<LoginPage />} />
+      <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/change-password" element={<ChangePasswordPage />} />

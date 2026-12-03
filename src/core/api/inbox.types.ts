@@ -60,6 +60,10 @@ export interface InboxRequestItem {
   details?: Record<string, unknown> | null;
   payload?: Record<string, unknown> | null;
   meta?: Record<string, unknown> | null;
+  available_actions?: string[];
+  actions_taken?: string[];
+  action_taken?: string | null;
+  last_action?: string | null;
   notes?: InboxNote[];
   created_at: string;
   updated_at?: string;

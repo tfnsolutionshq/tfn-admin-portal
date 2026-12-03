@@ -8,7 +8,6 @@ import { RT } from '@/data/constants';
 import {
   useAddInboxNoteMutation,
   useAssignInboxOwnerMutation,
-  useChangeInboxStatusMutation,
   useInboxDetailQuery,
   useInboxListQuery,
   useInboxOwnersQuery,
@@ -18,6 +17,7 @@ import { Ic } from '@/shared/components/Icon';
 import { CustomDropdown } from '@/shared/components/ui/CustomDropdown';
 import { DataTable, Pagination, SearchBox } from '@/shared/components/ui/DataTable';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { Loader } from '@/shared/components/ui/Loader';
 import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { Pill } from '@/shared/components/ui/StatusPill';
 import { ChipsBar } from '@/shared/components/ui/TabsBar';
@@ -88,156 +88,243 @@ function humanizeKey(k: string): string {
     .replace(/^\w/, (c) => c.toUpperCase());
 }
 
-const ACTIONS_BY_TYPE: Record<string, { label: string; action: string; cls: string; msg: string }[]> = {
+interface InboxActionDef {
+  label: string;
+  pendingLabel: string;
+  action: string;
+  cls: string;
+  msg: string;
+  /** True when this action is only valid while the request is still 'new' (untouched) */
+  onlyWhenNew: boolean;
+  /** True when performing this action resolves/closes out all other workflow actions on the request */
+  closesAll?: boolean;
+}
+
+const ACTIONS_BY_TYPE: Record<string, InboxActionDef[]> = {
   application: [
     {
       label: 'Approve and hold seat',
+      pendingLabel: 'Approving…',
       action: 'approve',
       cls: 'btn-brand',
       msg: 'Approved. Seat held and applicant notified.',
+      onlyWhenNew: true,
+      closesAll: true,
     },
     {
       label: 'Decline',
+      pendingLabel: 'Declining…',
       action: 'decline',
       cls: 'btn-line',
       msg: 'Application declined.',
+      onlyWhenNew: true,
+      closesAll: true,
     },
   ],
   scholarship: [
     {
       label: 'Send aptitude test',
+      pendingLabel: 'Sending…',
       action: 'send-test',
       cls: 'btn-brand',
       msg: 'Aptitude test sent to the applicant.',
+      onlyWhenNew: true,
     },
     {
       label: 'Decline',
+      pendingLabel: 'Declining…',
       action: 'decline',
       cls: 'btn-line',
       msg: 'Scholarship request declined.',
+      onlyWhenNew: false,
+      closesAll: true,
     },
   ],
   consultation: [
     {
       label: 'Mark proposal sent',
+      pendingLabel: 'Updating…',
       action: 'mark-proposal-sent',
       cls: 'btn-brand',
       msg: 'Marked as proposal sent.',
+      onlyWhenNew: true,
+      closesAll: true,
     },
   ],
   proposal: [
     {
       label: 'Mark proposal sent',
+      pendingLabel: 'Updating…',
       action: 'mark-proposal-sent',
       cls: 'btn-brand',
       msg: 'Marked as proposal sent.',
+      onlyWhenNew: true,
+      closesAll: true,
     },
   ],
   contact: [
     {
       label: 'Mark replied',
+      pendingLabel: 'Updating…',
       action: 'mark-replied',
       cls: 'btn-brand',
       msg: 'Marked as replied.',
+      onlyWhenNew: true,
+      closesAll: true,
     },
   ],
   career: [
     {
       label: 'Shortlist',
+      pendingLabel: 'Shortlisting…',
       action: 'shortlist',
       cls: 'btn-brand',
       msg: 'Candidate shortlisted.',
+      onlyWhenNew: true,
     },
     {
       label: 'Reject',
+      pendingLabel: 'Rejecting…',
       action: 'reject',
       cls: 'btn-line',
       msg: 'Candidate rejected.',
+      onlyWhenNew: false,
+      closesAll: true,
     },
   ],
   hub: [
     {
       label: 'Confirm booking',
+      pendingLabel: 'Confirming…',
       action: 'confirm',
       cls: 'btn-brand',
       msg: 'Booking confirmed.',
+      onlyWhenNew: true,
+      closesAll: true,
     },
     {
       label: 'Decline',
+      pendingLabel: 'Declining…',
       action: 'decline',
       cls: 'btn-line',
       msg: 'Booking declined.',
+      onlyWhenNew: true,
+      closesAll: true,
     },
   ],
   kids: [
     {
       label: 'Add to holiday waitlist',
+      pendingLabel: 'Adding…',
       action: 'waitlist',
       cls: 'btn-brand',
       msg: 'Added to the holiday waitlist.',
+      onlyWhenNew: true,
+      closesAll: true,
     },
   ],
 };
 
-function RequestDetailDrawer({
-  reqId,
-  initialItem,
-}: {
-  reqId: string;
-  initialItem?: InboxRequestItem;
-}) {
+function getAvailableActions(
+  r: InboxRequestItem,
+  completedActions: Set<string>,
+  allClosedInSession: boolean,
+): InboxActionDef[] {
+  if (allClosedInSession) return [];
+
+  const statusKey = normalizeStatusKey(r.status);
+  if (statusKey === 'resolved') return [];
+
+  const typeKey = (r.type || '').toLowerCase();
+  const defs = ACTIONS_BY_TYPE[typeKey] || [];
+
+  const takenSet = new Set<string>(completedActions);
+  if (Array.isArray(r.actions_taken)) {
+    for (const a of r.actions_taken) {
+      if (typeof a === 'string') takenSet.add(a);
+    }
+  }
+  if (typeof r.action_taken === 'string' && r.action_taken) takenSet.add(r.action_taken);
+  if (typeof r.last_action === 'string' && r.last_action) takenSet.add(r.last_action);
+
+  const backendAllowed = Array.isArray(r.available_actions)
+    ? new Set(r.available_actions)
+    : null;
+
+  return defs.filter((act) => {
+    if (backendAllowed && !backendAllowed.has(act.action)) return false;
+    if (takenSet.has(act.action)) return false;
+    if (act.onlyWhenNew && statusKey !== 'new') return false;
+    return true;
+  });
+}
+
+function RequestDetailDrawer({ reqId }: { reqId: string }) {
   const { toast } = useToast();
   const [noteInput, setNoteInput] = useState('');
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const [completedActions, setCompletedActions] = useState<Set<string>>(() => new Set());
+  const [allClosedInSession, setAllClosedInSession] = useState(false);
+
+  useEffect(() => {
+    setCompletedActions(new Set());
+    setAllClosedInSession(false);
+    setPendingAction(null);
+  }, [reqId]);
 
   const detailQ = useInboxDetailQuery(reqId);
   const ownersQ = useInboxOwnersQuery(reqId);
   const assignOwnerMut = useAssignInboxOwnerMutation(reqId);
-  const changeStatusMut = useChangeInboxStatusMutation(reqId);
   const addNoteMut = useAddInboxNoteMutation(reqId);
   const runActionMut = useRunInboxActionMutation(reqId);
 
-  const r = detailQ.data || initialItem;
-
-  if (detailQ.isLoading && !r) {
-    return <p className="muted">Loading request details…</p>;
+  if (detailQ.isLoading) {
+    return <Loader label="Loading request details…" />;
   }
 
-  if (detailQ.isError && !r) {
+  if (detailQ.isError) {
     return (
       <div className="callout bad">
         <Ic name="circle-alert" />
         <span>{(detailQ.error as Error)?.message || 'Unable to load request details.'}</span>
+        <button
+          type="button"
+          className="btn btn-line btn-sm"
+          style={{ marginLeft: 'auto' }}
+          onClick={() => detailQ.refetch()}
+        >
+          Retry
+        </button>
       </div>
     );
   }
 
+  const r = detailQ.data;
   if (!r) return null;
 
   const [typeLabel, typeIcon] = requestTypeMeta(r.type);
-  const statusKey = normalizeStatusKey(r.status);
   const title = r.title || r.subject || `${typeLabel} request`;
   const email = senderEmail(r);
   const phone = senderPhone(r);
   const summary = r.summary || r.message || '';
   const detailsObj = r.details || r.payload || r.meta || null;
   const notes = Array.isArray(r.notes) ? r.notes : [];
-  const owners = Array.isArray(ownersQ.data) ? ownersQ.data : [];
-  const actions = ACTIONS_BY_TYPE[(r.type || '').toLowerCase()] || [];
+  const rawOwners = ownersQ.data as unknown;
+  const owners = Array.isArray(rawOwners)
+    ? rawOwners
+    : rawOwners && typeof rawOwners === 'object'
+    ? ((rawOwners as Record<string, unknown>).owners as typeof ownersQ.data) ||
+      ((rawOwners as Record<string, unknown>).items as typeof ownersQ.data) ||
+      ((rawOwners as Record<string, unknown>).data as typeof ownersQ.data) ||
+      []
+    : [];
+  const actions = getAvailableActions(r, completedActions, allClosedInSession);
 
   const detailEntries = detailsObj
     ? Object.entries(detailsObj).filter(
         ([, v]) => v !== null && v !== undefined && v !== '' && typeof v !== 'object',
       )
     : [];
-
-  const handleStatusChange = async (st: string) => {
-    try {
-      await changeStatusMut.mutateAsync(st as InboxRequestStatus);
-      toast(`Marked as ${STATUS_LABELS[st] || st}`);
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Unable to update status', 'circle-alert');
-    }
-  };
 
   const handleOwnerChange = async (nextId: string) => {
     try {
@@ -249,12 +336,23 @@ function RequestDetailDrawer({
     }
   };
 
-  const handleRunAction = async (action: string, successMsg: string) => {
+  const handleRunAction = async (act: InboxActionDef) => {
+    setPendingAction(act.action);
     try {
-      await runActionMut.mutateAsync({ action });
-      toast(successMsg);
+      await runActionMut.mutateAsync({ action: act.action });
+      setCompletedActions((prev) => {
+        const next = new Set(prev);
+        next.add(act.action);
+        return next;
+      });
+      if (act.closesAll) {
+        setAllClosedInSession(true);
+      }
+      toast(act.msg);
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'Unable to complete action', 'circle-alert');
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -327,15 +425,7 @@ function RequestDetailDrawer({
 
       <div className="dsec">
         <h5>Status</h5>
-        <ChipsBar
-          chips={[
-            { id: 'new', label: 'New' },
-            { id: 'in_progress', label: 'In progress' },
-            { id: 'resolved', label: 'Resolved' },
-          ]}
-          active={statusKey}
-          onChange={handleStatusChange}
-        />
+        <Pill status={displayStatus(r.status)} />
       </div>
 
       <div className="dsec">
@@ -357,25 +447,29 @@ function RequestDetailDrawer({
 
       <div className="dsec">
         <h5>Actions</h5>
-        <div className="row">
-          {actions.map((act) => (
-            <button
-              key={act.action}
-              type="button"
-              className={`btn ${act.cls} btn-sm`}
-              disabled={runActionMut.isPending}
-              onClick={() => handleRunAction(act.action, act.msg)}
-            >
-              {act.label}
-            </button>
-          ))}
-          {email && (
-            <a className="btn btn-line btn-sm" href={`mailto:${email}`}>
-              <Ic name="mail" />
-              Reply by email
-            </a>
-          )}
-        </div>
+        {actions.length > 0 || email ? (
+          <div className="row">
+            {actions.map((act) => (
+              <button
+                key={act.action}
+                type="button"
+                className={`btn ${act.cls} btn-sm`}
+                disabled={runActionMut.isPending}
+                onClick={() => handleRunAction(act)}
+              >
+                {pendingAction === act.action ? act.pendingLabel : act.label}
+              </button>
+            ))}
+            {email && (
+              <a className="btn btn-line btn-sm" href={`mailto:${email}`}>
+                <Ic name="mail" />
+                Reply by email
+              </a>
+            )}
+          </div>
+        ) : (
+          <p className="muted small">All actions completed for this request.</p>
+        )}
       </div>
 
       <div className="dsec">
@@ -519,14 +613,14 @@ export function InboxPage() {
 
       <Card>
         {listQ.isLoading ? (
-          <p className="muted">Loading requests…</p>
+          <Loader label="Loading requests…" />
         ) : rows.length ? (
           <>
             <DataTable
               rows={rows}
               rowKey={(r) => r.id}
               onRowClick={(r) =>
-                openDrawer('Request', () => <RequestDetailDrawer reqId={r.id} initialItem={r} />)
+                openDrawer('Request', () => <RequestDetailDrawer reqId={r.id} />)
               }
               emptyTitle="No requests match"
               emptyText="Try a different filter or search."

@@ -1,22 +1,17 @@
 import { useAuth } from '@/app/providers/AuthContext';
-import { usePlatformData } from '@/app/providers/PlatformDataContext';
 import { WA_NUMBER } from '@/data/constants';
-import { getProg, getStudent } from '@/data/selectors';
 import { Ic } from '@/shared/components/Icon';
 import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
 
 export function WaitingView() {
-  const { db } = usePlatformData();
-  const { ids } = useAuth();
-  const student = getStudent(db, ids.stu)!;
-  const enrol = db.enrols.find((x) => x.sid === ids.stu && x.status === 'Paid');
-  const prog = enrol ? getProg(db, enrol.prog) : undefined;
+  const { user } = useAuth();
+  const firstName = user?.name?.split(' ')[0] || 'Student';
 
   return (
     <>
       <PageHeader
-        title={`Welcome, ${student.name.split(' ')[0]}`}
-        sub={`You are enrolled in ${prog?.name || 'your programme'}.`}
+        title={`Welcome, ${firstName}`}
+        sub="Your payment is confirmed and your student account is active."
       />
 
       <div className="stepsx">
@@ -56,12 +51,12 @@ export function WaitingView() {
       <div className="cols c2">
         <Card title="Get ready now">
           <p className="muted" style={{ marginBottom: 8 }}>
-            Set up these tools so you can start on day one.
+            Set up these essentials so you can start on day one.
           </p>
-          <p style={{ marginBottom: 10 }}>{prog?.tools || 'Laptop and internet access'}</p>
           <ul className="plain">
-            <li>Laptop with at least 8GB RAM and a webcam</li>
-            <li>Stable internet and a power backup</li>
+            <li>Laptop with at least 8GB RAM and a working webcam</li>
+            <li>Stable internet connection and power backup</li>
+            <li>Check your email regularly for your cohort onboarding note</li>
           </ul>
         </Card>
 
@@ -83,4 +78,3 @@ export function WaitingView() {
     </>
   );
 }
-

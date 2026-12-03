@@ -134,6 +134,8 @@
 /* shell */
 .app { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; }
 .sb { background: var(--g-navy); color: #fff; display: flex; flex-direction: column; padding: 20px 14px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+:root[data-theme="dark"] .sb { background: color-mix(in srgb, var(--paper) 90%, var(--mist)); border-right: 1px solid var(--line); }
+:root[data-theme="dark"] .sb-foot { border-top-color: var(--line); }
 .sb-brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: #fff; padding: 4px 8px 22px; }
 .sb-brand b { display: block; font-family: var(--display); font-size: 1.05rem; letter-spacing: -.03em; }
 .sb-brand small { display: block; font-size: .76rem; color: #A9B4D6; }
@@ -697,4 +699,62 @@ textarea.inp { height: auto; padding: 12px 14px; resize: vertical; }
 .prevweb-hero { background: var(--g-navy); color: #fff; padding: 24px; display: grid; gap: 8px; }
 .prevweb-hero h2 { color: #fff; }
 .prevweb-hero p { color: #CFD7F2; }
+
+/* ===== platform loader ===== */
+.tfn-loader { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); }
+.tfn-loader-center { padding: 44px 16px; width: 100%; }
+.tfn-loader-full { min-height: 100vh; width: 100%; padding: 32px 16px; }
+.tfn-loader-block { padding: 16px 0; }
+.tfn-loader-inline { flex-direction: row; gap: 10px; padding: 8px 4px; justify-content: flex-start; }
+
+.tfn-spinner { position: relative; display: inline-grid; place-items: center; flex: none; }
+.tfn-loader-sm .tfn-spinner { width: 22px; height: 22px; }
+.tfn-loader-md .tfn-spinner { width: 38px; height: 38px; }
+.tfn-loader-lg .tfn-spinner { width: 52px; height: 52px; }
+
+.tfn-spinner-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--brand) 16%, transparent);
+}
+.tfn-loader-sm .tfn-spinner-ring,
+.tfn-loader-sm .tfn-spinner-arc { border-width: 2.5px; }
+.tfn-loader-lg .tfn-spinner-ring,
+.tfn-loader-lg .tfn-spinner-arc { border-width: 3.5px; }
+
+.tfn-spinner-arc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  border-top-color: var(--brand);
+  border-right-color: var(--accent);
+  animation: tfn-spin .85s cubic-bezier(.55, .15, .45, .85) infinite;
+}
+
+.tfn-spinner-dot {
+  width: 28%;
+  height: 28%;
+  border-radius: 50%;
+  background: var(--g-brand);
+  animation: tfn-pulse 1.2s ease-in-out infinite;
+}
+
+.tfn-loader-label {
+  font-size: .88rem;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: .01em;
+}
+.tfn-loader-sm .tfn-loader-label { font-size: .82rem; }
+
+@keyframes tfn-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes tfn-pulse {
+  0%, 100% { transform: scale(.75); opacity: .6; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
 

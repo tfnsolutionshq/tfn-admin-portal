@@ -65,7 +65,10 @@ export function useRunInboxActionMutation(id: string) {
     mutationFn: ({ action, note }: { action: string; note?: string }) =>
       inboxService.runAction(id, action, note),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.admin.requests.detail(id) });
       qc.invalidateQueries({ queryKey: queryKeys.admin.requests.all });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.admissions.all });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.scholarships.all });
       qc.invalidateQueries({ queryKey: queryKeys.admin.dashboard() });
     },
   });

@@ -21,14 +21,12 @@ import {
   pickStr,
   safeDate,
 } from '@/pages/admin/generalHelpers';
-import {
-  stuMode,
-  toGradeCount,
-} from '@/data/selectors';
+import { toGradeCount } from '@/data/selectors';
 import type { PortalRole } from '@/data/types';
 import { ago } from '@/shared/utils/format';
 import { Ic } from '../Icon';
 import { Av } from '../ui/Avatar';
+import { Loader } from '../ui/Loader';
 
 interface NavItem {
   k: string;
@@ -201,42 +199,15 @@ export function Shell({
         },
       ];
     }
-    const mode = stuMode(db, currentId);
-    if (mode === 'applicant' || mode === 'waiting') {
-      return [
-        {
-          items: [
-            {
-              k: 'today',
-              l: mode === 'applicant' ? 'My application' : 'My status',
-              ic: 'layout-dashboard',
-            },
-            { k: 'payments', l: 'Payments', ic: 'wallet' },
-            { k: 'certificates', l: 'Certificates', ic: 'badge-check' },
-            { k: 'profile', l: 'Profile', ic: 'user' },
-          ],
-        },
-      ];
-    }
     return [
       {
         items: [
-          { k: 'today', l: 'Home', ic: 'home' },
-          { k: 'learn', l: 'Learn', ic: 'book-open' },
-          { k: 'schedule', l: 'Schedule', ic: 'calendar-days' },
-          { k: 'classroom', l: 'Classroom', ic: 'message-square' },
-        ],
-      },
-      {
-        h: 'My record',
-        items: [
-          { k: 'progress', l: 'My progress', ic: 'trending-up' },
-          { k: 'leaderboard', l: 'Leaderboard', ic: 'trophy' },
-          { k: 'certificates', l: 'Certificates', ic: 'badge-check' },
+          { k: 'today', l: 'My status', ic: 'layout-dashboard' },
           { k: 'payments', l: 'Payments', ic: 'wallet' },
+          { k: 'certificates', l: 'Certificates', ic: 'badge-check' },
+          { k: 'profile', l: 'Profile', ic: 'user' },
         ],
       },
-      { items: [{ k: 'profile', l: 'Profile', ic: 'user' }] },
     ];
   })();
 
@@ -246,9 +217,9 @@ export function Shell({
   const markAllReadMut = useMarkAllNotificationsReadMutation();
   const adminNotifs = notifQuery.data?.data || [];
   const unreadAdminCount = adminNotifs.filter((n) => !isNotificationRead(n)).length;
-  const legacyNotifs = db.notifs[role] || [];
+  const legacyNotifs = role === 'fac' ? db.notifs[role] || [] : [];
   const hasUnreadDot = isAdminRole ? unreadAdminCount > 0 : legacyNotifs.length > 0;
-  const showTabbar = role === 'stu' && stuMode(db, currentId) === 'active';
+  const showTabbar = false;
 
   const mobileTabs: [string, string, string][] = [
     ['today', 'Home', 'home'],
@@ -431,7 +402,7 @@ export function Shell({
                   {isAdminRole ? (
                     notifQuery.isLoading ? (
                       <div className="pop-i static">
-                        <span className="muted">Loading notifications…</span>
+                        <Loader inline size="sm" label="Loading notifications…" />
                       </div>
                     ) : adminNotifs.length ? (
                       adminNotifs.map((n) => {

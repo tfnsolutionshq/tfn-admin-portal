@@ -6,6 +6,7 @@ import { useTheme } from '@/app/providers/ThemeContext';
 import { useToast } from '@/app/providers/ToastContext';
 import { ApiError, getDefaultRouteForUser } from '@/core/api';
 import { Ic } from '@/shared/components/Icon';
+import { Loader } from '@/shared/components/ui/Loader';
 
 export function LoginPage() {
   const { user, isAuthenticated, isLoading, login } = useAuth();
@@ -28,7 +29,7 @@ export function LoginPage() {
         <div className="login-bg-overlay" aria-hidden="true" />
         <div className="login-mid">
           <div className="login-card" style={{ textAlign: 'center' }}>
-            <p className="muted">Restoring your session…</p>
+            <Loader label="Restoring your session…" />
           </div>
         </div>
       </div>
@@ -39,7 +40,7 @@ export function LoginPage() {
     const from = (location.state as { from?: string } | null)?.from;
     const target = user.must_change_password
       ? '/change-password'
-      : from && from !== '/'
+      : from && from !== '/' && from !== '/login'
       ? from
       : getDefaultRouteForUser(user);
     return <Navigate to={target} replace />;

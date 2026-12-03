@@ -23,7 +23,68 @@ import { Bar, Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { Pill } from '@/shared/components/ui/StatusPill';
 import { ChipsBar, TabsBar } from '@/shared/components/ui/TabsBar';
 import { fD, ngn, uid } from '@/shared/utils/format';
-import { MoveStudentModal } from './CohortsPage';
+
+function MoveStudentModal({ eid, currentCohortId }: { eid: string; currentCohortId: string }) {
+  const { db, updateDb, logAct } = usePlatformData();
+  const { closeOverlays } = useOverlay();
+  const { toast } = useToast();
+
+  const enrolment = db.enrols.find((x) => x.id === eid);
+  const student = enrolment ? getStudent(db, enrolment.sid) : undefined;
+  const targets = db.cohorts.filter(
+    (c) =>
+      c.id !== currentCohortId &&
+      ['Open', 'Running'].includes(c.status) &&
+      seatsLeft(db, c) > 0,
+  );
+  const [targetId, setTargetId] = useState(targets[0]?.id || '');
+
+  if (!enrolment || !student) return null;
+
+  const handleMove = () => {
+    const targetCohort = getCohort(db, targetId);
+    if (!targetCohort) return;
+    updateDb((draft) => {
+      const e = draft.enrols.find((x) => x.id === eid);
+      if (e) e.cohort = targetCohort.id;
+    });
+    logAct('Tochukwu Anyanwu', `moved ${student.name} to ${targetCohort.name}`, 'layers', 'cohort');
+    closeOverlays();
+    toast(`${student.name} moved to ${targetCohort.name}`);
+  };
+
+  return (
+    <>
+      <div className="pc big">
+        <Av name={student.name} size={44} />
+        <span>
+          <b>{student.name}</b>
+          <small>Currently in {getCohort(db, currentCohortId)?.name}</small>
+        </span>
+      </div>
+      <div className="fld">
+        <label>Move to</label>
+        <CustomDropdown
+          value={targetId}
+          options={targets.map((c) => ({
+            v: c.id,
+            l: c.name,
+            r: `${seatsLeft(db, c)} seats left`,
+          }))}
+          onChange={setTargetId}
+        />
+      </div>
+      <div className="mf">
+        <button type="button" className="btn btn-line" onClick={closeOverlays}>
+          Cancel
+        </button>
+        <button type="button" className="btn btn-brand" onClick={handleMove}>
+          Move student
+        </button>
+      </div>
+    </>
+  );
+}
 
 function StudentFormModal({ sid }: { sid?: string }) {
   const { db, updateDb, logAct } = usePlatformData();

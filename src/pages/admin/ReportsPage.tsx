@@ -6,6 +6,7 @@ import { BarChart, DonutChart, HorizontalBars } from '@/shared/components/ui/Cha
 import { DataTable } from '@/shared/components/ui/DataTable';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { KpiCard } from '@/shared/components/ui/KpiCard';
+import { Loader } from '@/shared/components/ui/Loader';
 import { Bar, Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { downloadFile } from '@/shared/utils/ics';
 import { asArray, asRecord, pickNum, pickStr } from './generalHelpers';
@@ -199,7 +200,7 @@ export function ReportsPage() {
       <div className="cols c2">
         <Card title="Learners by programme">
           {learnersQ.isLoading ? (
-            <p className="muted">Loading report…</p>
+            <Loader size="sm" label="Loading report…" />
           ) : progCounts.length ? (
             <BarChart data={progCounts} label="Learners by programme" />
           ) : (
@@ -208,7 +209,7 @@ export function ReportsPage() {
         </Card>
         <Card title="Revenue by month (NGN millions)">
           {revenueQ.isLoading ? (
-            <p className="muted">Loading report…</p>
+            <Loader size="sm" label="Loading report…" />
           ) : revenueBars.length ? (
             <BarChart data={revenueBars} label="Revenue by month" />
           ) : (
@@ -220,7 +221,7 @@ export function ReportsPage() {
       <div className="cols c2">
         <Card title="Admissions funnel">
           {funnelQ.isLoading ? (
-            <p className="muted">Loading report…</p>
+            <Loader size="sm" label="Loading report…" />
           ) : funnelData.length ? (
             <HorizontalBars data={funnelData} />
           ) : (
@@ -229,7 +230,7 @@ export function ReportsPage() {
         </Card>
         <Card title="Where applicants come from">
           {sourcesQ.isLoading ? (
-            <p className="muted">Loading report…</p>
+            <Loader size="sm" label="Loading report…" />
           ) : sourceData.length ? (
             <DonutChart data={sourceData} />
           ) : (
@@ -240,7 +241,7 @@ export function ReportsPage() {
 
       <Card title="Cohort health">
         {healthQ.isLoading ? (
-          <p className="muted">Loading cohort health…</p>
+          <Loader size="sm" label="Loading cohort health…" />
         ) : (
           <DataTable
             rows={healthRows}

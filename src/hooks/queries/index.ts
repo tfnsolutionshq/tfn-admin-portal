@@ -3,3 +3,8 @@ export * from './useGeneralQuery';
 export * from './useInboxQuery';
 export * from './useAdmissionsQuery';
 export * from './useCohortsQuery';
+export * from './useProgrammesQuery';
+export * from './usePeopleQuery';
+export * from './useFinanceQuery';
+export * from './useCertificatesQuery';
+export * from './useHubQuery';

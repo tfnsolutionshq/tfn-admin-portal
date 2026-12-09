@@ -360,6 +360,9 @@ textarea.inp { height: auto; padding: 12px 14px; resize: vertical; }
 .dd-btn { width: 100%; min-width: 0; height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1.5px solid var(--line-2); border-radius: 12px; padding: 0 14px; background: var(--paper); font: inherit; text-align: left; color: var(--ink); }
 .dd-btn:hover { border-color: var(--ink-2); }
 .dd.open .dd-btn { border-color: var(--brand); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 20%, transparent); }
+.dd-pill .dd-btn { height: 34px; border-radius: 999px; padding: 0 14px; font-size: .88rem; font-weight: 700; background: transparent; gap: 6px; }
+.dd-pill .dd-btn:hover { border-color: var(--ink); }
+.dd-pill .dd-btn .ic { width: 15px; height: 15px; }
 .dd-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd-val.ph { color: var(--muted); }
 .dd-btn .ic { color: var(--muted); transition: transform .2s; }

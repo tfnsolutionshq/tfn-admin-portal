@@ -63,16 +63,90 @@ export const queryKeys = {
       all: ['admin', 'programmes'] as const,
       list: (params?: Record<string, unknown>) =>
         [...queryKeys.admin.programmes.all, 'list', params ?? {}] as const,
+      detail: (id: string) => [...queryKeys.admin.programmes.all, 'detail', id] as const,
+      versions: (id: string, params?: Record<string, unknown>) =>
+        [...queryKeys.admin.programmes.all, 'versions', id, params ?? {}] as const,
+      versionDetail: (id: string, versionNumber: number | string) =>
+        [...queryKeys.admin.programmes.all, 'versions', id, String(versionNumber)] as const,
+      categories: (params?: Record<string, unknown>) =>
+        [...queryKeys.admin.programmes.all, 'categories', params ?? {}] as const,
+      certifications: {
+        all: ['admin', 'certifications'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'certifications', 'list', params ?? {}] as const,
+        detail: (id: string) => ['admin', 'certifications', 'detail', id] as const,
+      },
     },
     facilitators: {
       all: ['admin', 'facilitators'] as const,
       list: (params?: Record<string, unknown>) =>
         [...queryKeys.admin.facilitators.all, 'list', params ?? {}] as const,
+      detail: (id: string) => [...queryKeys.admin.facilitators.all, 'detail', id] as const,
+    },
+    students: {
+      all: ['admin', 'students'] as const,
+      list: (params?: Record<string, unknown>) =>
+        [...queryKeys.admin.students.all, 'list', params ?? {}] as const,
+      detail: (id: string) => [...queryKeys.admin.students.all, 'detail', id] as const,
     },
     staff: {
       all: ['admin', 'staff'] as const,
       list: (params?: Record<string, unknown>) =>
         [...queryKeys.admin.staff.all, 'list', params ?? {}] as const,
+      detail: (id: string) => [...queryKeys.admin.staff.all, 'detail', id] as const,
+    },
+    roles: {
+      all: ['admin', 'roles'] as const,
+      list: (params?: Record<string, unknown>) =>
+        [...queryKeys.admin.roles.all, 'list', params ?? {}] as const,
+    },
+    finance: {
+      all: ['admin', 'finance'] as const,
+      kpis: (params?: Record<string, unknown>) =>
+        [...queryKeys.admin.finance.all, 'kpis', params ?? {}] as const,
+      fundingSummary: () =>
+        [...queryKeys.admin.finance.all, 'funding-summary'] as const,
+      payments: {
+        all: ['admin', 'finance', 'payments'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'finance', 'payments', 'list', params ?? {}] as const,
+        detail: (id: string) => ['admin', 'finance', 'payments', 'detail', id] as const,
+        exportDetail: (exportId: string) =>
+          ['admin', 'finance', 'payments', 'exports', exportId] as const,
+      },
+      promoCodes: {
+        all: ['admin', 'finance', 'promo-codes'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'finance', 'promo-codes', 'list', params ?? {}] as const,
+        detail: (id: string) => ['admin', 'finance', 'promo-codes', 'detail', id] as const,
+      },
+    },
+    certificates: {
+      all: ['admin', 'certificates'] as const,
+      list: (params?: Record<string, unknown>) =>
+        ['admin', 'certificates', 'list', params ?? {}] as const,
+      detail: (id: string) => ['admin', 'certificates', 'detail', id] as const,
+      ready: (params?: Record<string, unknown>) =>
+        ['admin', 'certificates', 'ready', params ?? {}] as const,
+      rules: () => ['admin', 'certificates', 'rules'] as const,
+      assessment: (enrolmentId: string) =>
+        ['admin', 'certificates', 'assessment', enrolmentId] as const,
+    },
+    hub: {
+      all: ['admin', 'hub'] as const,
+      overview: () => ['admin', 'hub', 'overview'] as const,
+      hours: () => ['admin', 'hub', 'hours'] as const,
+      spaces: {
+        all: ['admin', 'hub', 'spaces'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'hub', 'spaces', 'list', params ?? {}] as const,
+      },
+      bookings: {
+        all: ['admin', 'hub', 'bookings'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'hub', 'bookings', 'list', params ?? {}] as const,
+        detail: (id: string) => ['admin', 'hub', 'bookings', 'detail', id] as const,
+      },
     },
   },
 } as const;

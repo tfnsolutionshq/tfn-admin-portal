@@ -86,16 +86,123 @@ export const ENDPOINTS = {
       classroomPostUnpin: (id: string, postId: string) =>
         `/admin/cohorts/${encodeURIComponent(id)}/classroom/posts/${encodeURIComponent(postId)}/unpin`,
       classroomPostLike: (id: string, postId: string) =>
-        `/admin/cohorts/${encodeURIComponent(id)}/classroom/${encodeURIComponent(postId)}/like`,
+        `/admin/cohorts/${encodeURIComponent(id)}/classroom/posts/${encodeURIComponent(postId)}/like`,
     },
     programmes: {
       list: '/admin/programmes',
+      create: '/admin/programmes',
+      detail: (id: string) => `/admin/programmes/${encodeURIComponent(id)}`,
+      update: (id: string) => `/admin/programmes/${encodeURIComponent(id)}`,
+      delete: (id: string) => `/admin/programmes/${encodeURIComponent(id)}`,
+      curriculum: (id: string) => `/admin/programmes/${encodeURIComponent(id)}/curriculum`,
+      reorderModules: (id: string, levelId: string) =>
+        `/admin/programmes/${encodeURIComponent(id)}/levels/${encodeURIComponent(levelId)}/modules/order`,
+      certificationsOf: (id: string) =>
+        `/admin/programmes/${encodeURIComponent(id)}/certifications`,
+      tags: (id: string) => `/admin/programmes/${encodeURIComponent(id)}/tags`,
+      tools: (id: string) => `/admin/programmes/${encodeURIComponent(id)}/tools`,
+      website: (id: string) => `/admin/programmes/${encodeURIComponent(id)}/website`,
+      preview: (id: string) => `/admin/programmes/${encodeURIComponent(id)}/preview`,
+      status: (id: string) => `/admin/programmes/${encodeURIComponent(id)}/status`,
+      publishVersion: (id: string) =>
+        `/admin/programmes/${encodeURIComponent(id)}/publish-version`,
+      versions: (id: string) => `/admin/programmes/${encodeURIComponent(id)}/versions`,
+      versionDetail: (id: string, versionNumber: number | string) =>
+        `/admin/programmes/${encodeURIComponent(id)}/versions/${encodeURIComponent(String(versionNumber))}`,
+      categories: '/admin/programme-categories',
+      certifications: '/admin/certifications',
+      certificationDetail: (id: string) => `/admin/certifications/${encodeURIComponent(id)}`,
+    },
+    files: {
+      upload: '/admin/files',
+      detail: (id: string) => `/admin/files/${encodeURIComponent(id)}`,
     },
     facilitators: {
       list: '/admin/facilitators',
+      invite: '/admin/facilitators',
+      detail: (id: string) => `/admin/facilitators/${encodeURIComponent(id)}`,
+      assignments: (id: string) => `/admin/facilitators/${encodeURIComponent(id)}/assignments`,
+      resendInvite: (id: string) => `/admin/facilitators/${encodeURIComponent(id)}/resend-invite`,
+      deactivate: (id: string) => `/admin/facilitators/${encodeURIComponent(id)}/deactivate`,
+      activate: (id: string) => `/admin/facilitators/${encodeURIComponent(id)}/activate`,
+    },
+    students: {
+      list: '/admin/students',
+      create: '/admin/students',
+      detail: (id: string) => `/admin/students/${encodeURIComponent(id)}`,
+      enrolments: (id: string) => `/admin/students/${encodeURIComponent(id)}/enrolments`,
+      resetPassword: (id: string) => `/admin/students/${encodeURIComponent(id)}/reset-password`,
+      deactivate: (id: string) => `/admin/students/${encodeURIComponent(id)}/deactivate`,
+      activate: (id: string) => `/admin/students/${encodeURIComponent(id)}/activate`,
     },
     staff: {
       list: '/admin/staff',
+      create: '/admin/staff',
+      detail: (id: string) => `/admin/staff/${encodeURIComponent(id)}`,
+      update: (id: string) => `/admin/staff/${encodeURIComponent(id)}`,
+      delete: (id: string) => `/admin/staff/${encodeURIComponent(id)}`,
+      setRoles: (id: string) => `/admin/staff/${encodeURIComponent(id)}/roles`,
+      resendInvite: (id: string) => `/admin/staff/${encodeURIComponent(id)}/resend-invite`,
+      deactivate: (id: string) => `/admin/staff/${encodeURIComponent(id)}/deactivate`,
+      activate: (id: string) => `/admin/staff/${encodeURIComponent(id)}/activate`,
+    },
+    roles: {
+      list: '/admin/roles',
+    },
+    finance: {
+      kpis: '/admin/finance/kpis',
+      fundingSummary: '/admin/finance/funding-summary',
+      payments: {
+        list: '/admin/payments',
+        detail: (id: string) => `/admin/payments/${encodeURIComponent(id)}`,
+        confirmTransfer: (id: string) =>
+          `/admin/payments/${encodeURIComponent(id)}/confirm-transfer`,
+        receipt: (id: string) => `/admin/payments/${encodeURIComponent(id)}/receipt`,
+        exports: '/admin/payments/exports',
+        exportDetail: (exportId: string) =>
+          `/admin/payments/exports/${encodeURIComponent(exportId)}`,
+      },
+      promoCodes: {
+        list: '/admin/promo-codes',
+        create: '/admin/promo-codes',
+        detail: (id: string) => `/admin/promo-codes/${encodeURIComponent(id)}`,
+        update: (id: string) => `/admin/promo-codes/${encodeURIComponent(id)}`,
+        toggle: (id: string) => `/admin/promo-codes/${encodeURIComponent(id)}/toggle`,
+        delete: (id: string) => `/admin/promo-codes/${encodeURIComponent(id)}`,
+      },
+    },
+    certificates: {
+      list: '/admin/certificates',
+      create: '/admin/certificates',
+      detail: (id: string) => `/admin/certificates/${encodeURIComponent(id)}`,
+      pdf: (id: string) => `/admin/certificates/${encodeURIComponent(id)}/pdf`,
+      revoke: (id: string) => `/admin/certificates/${encodeURIComponent(id)}/revoke`,
+      reissue: (id: string) => `/admin/certificates/${encodeURIComponent(id)}/reissue`,
+      ready: '/admin/certificates/ready',
+      rules: '/admin/certificates/rules',
+      assessment: (enrolmentId: string) =>
+        `/admin/certificates/assessments/${encodeURIComponent(enrolmentId)}`,
+      verifyPublic: (certificateNumber: string) =>
+        `/public/certificates/${encodeURIComponent(certificateNumber)}`,
+    },
+    hub: {
+      overview: '/admin/hub/overview',
+      hours: '/admin/hub/hours',
+      spaces: {
+        list: '/admin/hub/spaces',
+        update: (id: string) => `/admin/hub/spaces/${encodeURIComponent(id)}`,
+        updateRates: (id: string) => `/admin/hub/spaces/${encodeURIComponent(id)}/rates`,
+      },
+      bookings: {
+        list: '/admin/hub/bookings',
+        create: '/admin/hub/bookings',
+        detail: (id: string) => `/admin/hub/bookings/${encodeURIComponent(id)}`,
+        confirm: (id: string) => `/admin/hub/bookings/${encodeURIComponent(id)}/confirm`,
+        markPaid: (id: string) => `/admin/hub/bookings/${encodeURIComponent(id)}/mark-paid`,
+        checkIn: (id: string) => `/admin/hub/bookings/${encodeURIComponent(id)}/check-in`,
+        complete: (id: string) => `/admin/hub/bookings/${encodeURIComponent(id)}/complete`,
+        decline: (id: string) => `/admin/hub/bookings/${encodeURIComponent(id)}/decline`,
+      },
     },
   },
 } as const;

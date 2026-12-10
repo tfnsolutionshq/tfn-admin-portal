@@ -3,7 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { MotionConfig } from 'framer-motion';
 import { queryClient } from '@/core/query/queryClient';
-import { AuthProvider } from './AuthContext';
+import { AuthProvider } from '@/app/providers/AuthContext';
 import { OverlayProvider } from './OverlayContext';
 import { PlatformDataProvider } from './PlatformDataContext';
 import { ThemeProvider } from './ThemeContext';

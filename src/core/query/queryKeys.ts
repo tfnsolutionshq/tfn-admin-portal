@@ -99,6 +99,8 @@ export const queryKeys = {
       all: ['admin', 'roles'] as const,
       list: (params?: Record<string, unknown>) =>
         [...queryKeys.admin.roles.all, 'list', params ?? {}] as const,
+      detail: (id: string) => [...queryKeys.admin.roles.all, 'detail', id] as const,
+      permissionMatrix: () => [...queryKeys.admin.roles.all, 'permission-matrix'] as const,
     },
     finance: {
       all: ['admin', 'finance'] as const,
@@ -147,6 +149,65 @@ export const queryKeys = {
           ['admin', 'hub', 'bookings', 'list', params ?? {}] as const,
         detail: (id: string) => ['admin', 'hub', 'bookings', 'detail', id] as const,
       },
+    },
+    content: {
+      all: ['admin', 'content'] as const,
+      blogCategories: {
+        all: ['admin', 'content', 'blog-categories'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'content', 'blog-categories', 'list', params ?? {}] as const,
+      },
+      blog: {
+        all: ['admin', 'content', 'blog'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'content', 'blog', 'list', params ?? {}] as const,
+        detail: (id: string) => ['admin', 'content', 'blog', 'detail', id] as const,
+      },
+      stories: {
+        all: ['admin', 'content', 'stories'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'content', 'stories', 'list', params ?? {}] as const,
+        detail: (id: string) => ['admin', 'content', 'stories', 'detail', id] as const,
+      },
+      talent: {
+        all: ['admin', 'content', 'talent'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'content', 'talent', 'list', params ?? {}] as const,
+        detail: (id: string) => ['admin', 'content', 'talent', 'detail', id] as const,
+      },
+      careers: {
+        all: ['admin', 'content', 'careers'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'content', 'careers', 'list', params ?? {}] as const,
+        detail: (id: string) => ['admin', 'content', 'careers', 'detail', id] as const,
+      },
+      faqs: {
+        all: ['admin', 'content', 'faqs'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'content', 'faqs', 'list', params ?? {}] as const,
+        detail: (id: string) => ['admin', 'content', 'faqs', 'detail', id] as const,
+      },
+      videos: {
+        all: ['admin', 'content', 'videos'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'content', 'videos', 'list', params ?? {}] as const,
+        detail: (id: string) => ['admin', 'content', 'videos', 'detail', id] as const,
+      },
+    },
+    settings: {
+      all: ['admin', 'settings'] as const,
+      platform: () => ['admin', 'settings', 'platform'] as const,
+      integrations: () => ['admin', 'settings', 'integrations'] as const,
+      notificationTemplates: {
+        all: ['admin', 'settings', 'notification-templates'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'settings', 'notification-templates', 'list', params ?? {}] as const,
+        detail: (id: string) =>
+          ['admin', 'settings', 'notification-templates', 'detail', id] as const,
+      },
+      notificationChannels: () => ['admin', 'settings', 'notification-channels'] as const,
+      notificationDeliveries: (params?: Record<string, unknown>) =>
+        ['admin', 'settings', 'notification-deliveries', params ?? {}] as const,
     },
   },
 } as const;

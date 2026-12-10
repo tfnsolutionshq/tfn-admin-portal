@@ -11,7 +11,12 @@ import {
 } from '@/core/api/auth.types';
 import { queryKeys } from '@/core/query';
 import type { PortalRole } from '@/data/types';
-import { useLoginMutation, useLogoutAllMutation, useLogoutMutation, useMeQuery } from '@/hooks/queries';
+import {
+  useLoginMutation,
+  useLogoutAllMutation,
+  useLogoutMutation,
+  useMeQuery,
+} from '@/hooks/queries/useAuthQuery';
 
 interface AuthIds {
   admin: string;

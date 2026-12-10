@@ -29,6 +29,7 @@ const PILL_CLS: Record<string, string> = {
   Requested: 'warn',
   Submitted: 'warn',
   New: 'info',
+  Scheduled: 'info',
   Refunded: 'info',
   Draft: 'mute',
   Expired: 'mute',

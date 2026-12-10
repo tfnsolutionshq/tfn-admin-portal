@@ -9,7 +9,9 @@ import {
   useAdminDashboardQuery,
   useMarkAllNotificationsReadMutation,
   useMarkNotificationReadMutation,
+  useMediaFileQuery,
   useNotificationsQuery,
+  usePlatformSettingsQuery,
 } from '@/hooks/queries';
 import {
   asArray,
@@ -119,6 +121,22 @@ export function Shell({
 
   const isAdminRole = role === 'admin';
   const adminDashQ = useAdminDashboardQuery(isAdminRole);
+  const settingsQ = usePlatformSettingsQuery(isAdminRole);
+  const brandLogoMediaId = settingsQ.data?.branding?.logo_media_id || null;
+  const directBrandLogo =
+    settingsQ.data?.branding?.logo?.download_url ||
+    settingsQ.data?.branding?.logo_media?.download_url ||
+    settingsQ.data?.branding?.logo_url ||
+    '';
+  const brandLogoFileQ = useMediaFileQuery(
+    brandLogoMediaId,
+    isAdminRole && Boolean(brandLogoMediaId && !directBrandLogo),
+  );
+  const liveLogoUrl =
+    directBrandLogo || brandLogoFileQ.data?.download_url || brandLogoFileQ.data?.url || '';
+  const liveAcademyName = settingsQ.data?.profile?.name || db.academy.name;
+  const hubEnabled =
+    settingsQ.data?.features?.hub !== undefined ? settingsQ.data.features.hub : db.flags.hub;
   const adminAttention = asArray<Record<string, unknown>>(
     asRecord(adminDashQ.data)?.needs_attention,
   );
@@ -135,7 +153,7 @@ export function Shell({
           items: [
             { k: 'dashboard', l: 'Dashboard', ic: 'layout-dashboard' },
             { k: 'inbox', l: 'Inbox', ic: 'inbox', n: badgeFor('requests'), areas: 'inbox' },
-            { k: 'activity', l: 'Activity', ic: 'activity' },
+            { k: 'activity', l: 'Activity', ic: 'activity', areas: ['reports', 'settings'] },
           ],
         },
         {
@@ -165,7 +183,7 @@ export function Shell({
               areas: 'finance',
             },
             { k: 'certificates', l: 'Certificates', ic: 'badge-check', areas: 'certificates' },
-            ...(db.flags.hub
+            ...(hubEnabled
               ? [{ k: 'hub', l: 'Hub', ic: 'door-closed', areas: 'hub' as AdminPermissionArea }]
               : []),
             { k: 'cms', l: 'Website CMS', ic: 'newspaper', areas: 'website' },
@@ -233,9 +251,9 @@ export function Shell({
     <div className={`app role-${role}`}>
       <aside className={`sb ${menuOpen ? 'open' : ''}`} aria-label="Portal navigation">
         <Link className="sb-brand" to={`/${role}/${PORTAL_META[role].home}`}>
-          {db.academy.logo ? (
+          {liveLogoUrl ? (
             <img
-              src={db.academy.logo}
+              src={liveLogoUrl}
               alt=""
               className="logo-prev"
               style={{ width: 38, height: 38, borderColor: 'rgba(255,255,255,.25)' }}
@@ -244,7 +262,7 @@ export function Shell({
             <span className="mark">TFN</span>
           )}
           <span>
-            <b>{db.academy.name}</b>
+            <b>{liveAcademyName}</b>
             <small>{PORTAL_META[role].label}</small>
           </span>
         </Link>

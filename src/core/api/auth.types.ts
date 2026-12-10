@@ -91,6 +91,44 @@ export function getDefaultRouteForUser(user: AuthUser | null | undefined): strin
   return '/admin/dashboard';
 }
 
+const AREA_PERMISSION_PREFIXES: Record<AdminPermissionArea, string[]> = {
+  programmes: ['programmes.', 'programme-categories.'],
+  cohorts: ['cohorts.', 'enrolments.', 'sessions.'],
+  admissions: [
+    'admissions.',
+    'applications.',
+    'scholarships.',
+    'scholarship-applications.',
+    'kids-registrations.',
+  ],
+  finance: ['finance.', 'payments.', 'promo-codes.'],
+  certificates: ['certificates.'],
+  hub: ['hub.', 'hub-bookings.', 'hub-spaces.', 'hub-pricing.'],
+  website: [
+    'website.',
+    'blog.',
+    'blog-categories.',
+    'talent.',
+    'careers.',
+    'media.',
+    'testimonials.',
+    'faqs.',
+    'videos.',
+  ],
+  inbox: [
+    'inbox.',
+    'consultations.',
+    'corporate-requests.',
+    'contact-messages.',
+    'career-applications.',
+  ],
+  classrooms: ['classrooms.'],
+  people: ['people.', 'students.', 'facilitators.'],
+  staff: ['staff.', 'users.'],
+  settings: ['settings.', 'roles.'],
+  reports: ['reports.', 'audit-logs.'],
+};
+
 export function canAccessArea(
   user: AuthUser | null | undefined,
   areas?: AdminPermissionArea | AdminPermissionArea[],
@@ -106,16 +144,44 @@ export function canAccessArea(
   if (perms.includes('*') || perms.includes('all')) return true;
 
   return list.some((area) => {
-    const prefix = area.toLowerCase();
-    return perms.some(
-      (p) =>
-        p === prefix ||
-        p.startsWith(`${prefix}.`) ||
-        p.startsWith(`${prefix}:`) ||
-        p.endsWith(`.${prefix}`) ||
-        p.includes(`${prefix}.`),
-    );
+    const key = area.toLowerCase() as AdminPermissionArea;
+    const prefixes = AREA_PERMISSION_PREFIXES[key] || [`${key}.`];
+    return perms.some((p) => {
+      if (p === `${key}.none` || p === `${key}:none`) return false;
+      if (p === key || p.startsWith(`${key}:`)) return true;
+      return prefixes.some((pref) => p.startsWith(pref));
+    });
   });
+}
+
+export function canWriteArea(
+  user: AuthUser | null | undefined,
+  area: AdminPermissionArea,
+): boolean {
+  if (!user) return false;
+  if (isSuperAdmin(user)) return true;
+  const perms = user.permissions.map((p) => p.toLowerCase());
+  if (perms.includes('*') || perms.includes('all')) return true;
+  const prefix = area.toLowerCase();
+  return perms.some(
+    (p) =>
+      p === `${prefix}.write` ||
+      p === `${prefix}.delete` ||
+      p === `${prefix}:write` ||
+      p === `${prefix}:delete`,
+  );
+}
+
+export function canDeleteArea(
+  user: AuthUser | null | undefined,
+  area: AdminPermissionArea,
+): boolean {
+  if (!user) return false;
+  if (isSuperAdmin(user)) return true;
+  const perms = user.permissions.map((p) => p.toLowerCase());
+  if (perms.includes('*') || perms.includes('all')) return true;
+  const prefix = area.toLowerCase();
+  return perms.some((p) => p === `${prefix}.delete` || p === `${prefix}:delete`);
 }
 
 export function formatRoleLabel(roles: string[] | undefined): string {

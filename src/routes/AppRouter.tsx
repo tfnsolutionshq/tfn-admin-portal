@@ -161,7 +161,7 @@ export function AppRouter() {
       <Route
         path="/admin/activity"
         element={
-          <PortalPage role="admin" title="Activity">
+          <PortalPage role="admin" title="Activity" areas={['reports', 'settings']}>
             <ActivityPage />
           </PortalPage>
         }

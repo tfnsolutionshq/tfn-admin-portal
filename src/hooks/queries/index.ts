@@ -8,3 +8,5 @@ export * from './usePeopleQuery';
 export * from './useFinanceQuery';
 export * from './useCertificatesQuery';
 export * from './useHubQuery';
+export * from './useCmsQuery';
+export * from './useSettingsQuery';

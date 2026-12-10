@@ -96,30 +96,40 @@ export function Pagination({
   perPage: number;
   onPageChange: (p: number) => void;
 }) {
-  if (totalPages <= 1) return null;
+  if (totalRows <= 0) return null;
+  const safeTotalPages = Math.max(1, totalPages);
   const start = (page - 1) * perPage + 1;
   const end = Math.min(page * perPage, totalRows);
   return (
     <div className="pager">
       <span>
-        Showing {start} to {end} of {totalRows}
+        Showing {start}–{end} of {totalRows}
       </span>
-      <div>
+      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         <button
           type="button"
           className="btn btn-line btn-sm"
+          aria-label="Previous page"
+          title="Previous page"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
+          style={{ padding: '5px 8px' }}
         >
-          Previous
+          <Ic name="chevron-left" />
         </button>
+        <span style={{ fontSize: 12.5, padding: '0 6px', color: 'var(--muted)' }}>
+          {page} / {safeTotalPages}
+        </span>
         <button
           type="button"
           className="btn btn-line btn-sm"
-          disabled={page >= totalPages}
+          aria-label="Next page"
+          title="Next page"
+          disabled={page >= safeTotalPages}
           onClick={() => onPageChange(page + 1)}
+          style={{ padding: '5px 8px' }}
         >
-          Next
+          <Ic name="chevron-right" />
         </button>
       </div>
     </div>

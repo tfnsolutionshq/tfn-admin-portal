@@ -1126,7 +1126,7 @@ export function AdmissionsPage() {
     return () => clearTimeout(t);
   }, [schQuery]);
 
-  const perPage = 15;
+  const perPage = 10;
 
   const queueQ = useAllocationQueueQuery({
     page: queuePage,

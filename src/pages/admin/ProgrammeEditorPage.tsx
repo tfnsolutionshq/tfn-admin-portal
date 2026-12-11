@@ -555,7 +555,7 @@ export function ProgrammeEditorPage() {
   const [versionsSort, setVersionsSort] = useState('-version');
   const versionsQ = useProgrammeVersionsQuery(
     id || '',
-    { page: versionsPage, per_page: 15, sort: versionsSort },
+    { page: versionsPage, per_page: 10, sort: versionsSort },
     tab === 'versions',
   );
 
@@ -2026,7 +2026,7 @@ export function ProgrammeEditorPage() {
                 page={versionsMeta?.current_page ?? versionsPage}
                 totalPages={Math.max(1, versionsMeta?.last_page ?? 1)}
                 totalRows={versionsMeta?.total ?? versionsRows.length}
-                perPage={versionsMeta?.per_page ?? 15}
+                perPage={versionsMeta?.per_page ?? 10}
                 onPageChange={setVersionsPage}
               />
             </>

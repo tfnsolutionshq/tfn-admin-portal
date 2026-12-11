@@ -760,7 +760,7 @@ export function FinancePage() {
   const [query, setQuery] = useState<string>('');
   const [debouncedQuery, setDebouncedQuery] = useState<string>('');
   const [page, setPage] = useState<number>(1);
-  const perPage = 15;
+  const perPage = 10;
 
   // Per-row receipt download loading
   const [downloadingId, setDownloadingId] = useState<string | null>(null);

@@ -632,7 +632,7 @@ export function CohortScheduleTab({ cohort }: { cohort: CohortItem }) {
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [page, setPage] = useState(1);
-  const perPage = 15;
+  const perPage = 10;
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(query.trim()), 300);

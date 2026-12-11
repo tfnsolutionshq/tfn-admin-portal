@@ -471,7 +471,7 @@ export function ProgrammeCategoriesTab() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [sort, setSort] = useState('sort_order');
   const [page, setPage] = useState(1);
-  const perPage = 15;
+  const perPage = 10;
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(query.trim()), 300);
@@ -621,7 +621,7 @@ export function CertificationsTab() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [sort, setSort] = useState('name');
   const [page, setPage] = useState(1);
-  const perPage = 15;
+  const perPage = 10;
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(query.trim()), 300);

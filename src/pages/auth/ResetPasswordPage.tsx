@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import loginBg from '@/assets/login-bg.jpg';
 import { useTheme } from '@/app/providers/ThemeContext';
 import { useToast } from '@/app/providers/ToastContext';
@@ -11,15 +11,29 @@ export function ResetPasswordPage() {
   const { theme, toggleTheme } = useTheme();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const { token: pathToken } = useParams<{ token?: string }>();
   const [params] = useSearchParams();
   const resetMut = useResetPasswordMutation();
 
-  const [token, setToken] = useState(params.get('token') || '');
-  const [email, setEmail] = useState(params.get('email') || '');
+  const urlToken = pathToken || params.get('token') || '';
+  const urlEmail = params.get('email') || '';
+
+  const [token, setToken] = useState(urlToken);
+  const [email, setEmail] = useState(urlEmail);
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+
+  useEffect(() => {
+    if (urlToken) setToken(urlToken);
+  }, [urlToken]);
+
+  useEffect(() => {
+    if (urlEmail) setEmail(urlEmail);
+  }, [urlEmail]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -94,7 +108,7 @@ export function ResetPasswordPage() {
             </div>
           )}
 
-          {!params.get('token') && (
+          {!urlToken && (
             <div className="fld">
               <label htmlFor="rp-token">Reset token</label>
               <input
@@ -127,32 +141,70 @@ export function ResetPasswordPage() {
 
           <div className="fld">
             <label htmlFor="rp-pass">New password</label>
-            <input
-              className="inp"
-              id="rp-pass"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={resetMut.isPending}
-              required
-            />
+            <div style={{ position: 'relative' }}>
+              <input
+                className="inp"
+                id="rp-pass"
+                type={showPass ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={resetMut.isPending}
+                style={{ paddingRight: 40 }}
+                required
+              />
+              <button
+                type="button"
+                className="iconbtn"
+                aria-label={showPass ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPass((v) => !v)}
+                style={{
+                  position: 'absolute',
+                  right: 4,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  width: 30,
+                  height: 30,
+                }}
+              >
+                <Ic name={showPass ? 'eye-off' : 'eye'} />
+              </button>
+            </div>
             <span className="hint">At least 10 characters</span>
             {fieldErrors.password?.[0] && <span className="emsg">{fieldErrors.password[0]}</span>}
           </div>
 
           <div className="fld">
             <label htmlFor="rp-confirm">Confirm new password</label>
-            <input
-              className="inp"
-              id="rp-confirm"
-              type="password"
-              autoComplete="new-password"
-              value={passwordConfirmation}
-              onChange={(e) => setPasswordConfirmation(e.target.value)}
-              disabled={resetMut.isPending}
-              required
-            />
+            <div style={{ position: 'relative' }}>
+              <input
+                className="inp"
+                id="rp-confirm"
+                type={showConfirm ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={passwordConfirmation}
+                onChange={(e) => setPasswordConfirmation(e.target.value)}
+                disabled={resetMut.isPending}
+                style={{ paddingRight: 40 }}
+                required
+              />
+              <button
+                type="button"
+                className="iconbtn"
+                aria-label={showConfirm ? 'Hide password' : 'Show password'}
+                onClick={() => setShowConfirm((v) => !v)}
+                style={{
+                  position: 'absolute',
+                  right: 4,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  width: 30,
+                  height: 30,
+                }}
+              >
+                <Ic name={showConfirm ? 'eye-off' : 'eye'} />
+              </button>
+            </div>
             {fieldErrors.password_confirmation?.[0] && (
               <span className="emsg">{fieldErrors.password_confirmation[0]}</span>
             )}

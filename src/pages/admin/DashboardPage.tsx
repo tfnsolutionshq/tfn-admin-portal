@@ -112,18 +112,30 @@ export function DashboardPage() {
   const monthTo = formatYmd(new Date(now.getFullYear(), now.getMonth() + 1, 0));
   const todayStr = formatYmd(now);
 
+  const canInbox = canAccess('inbox');
+  const canAdmissions = canAccess('admissions');
+  const canCohorts = canAccess('cohorts');
+  const canPeople = canAccess('people');
+  const canFinance = canAccess('finance');
+  const canHub = canAccess('hub');
+  const canReports = canAccess('reports');
+  const canActivity = canAccess(['reports', 'settings']);
+
   const dashQuery = useAdminDashboardQuery();
-  const activityQuery = useActivityLogQuery({ page: 1, per_page: 7, sort: '-created_at' });
-  const learnersReportQ = useAdminReportQuery('learners-by-programme', undefined, canAccess('reports'));
+  const activityQuery = useActivityLogQuery(
+    { page: 1, per_page: 7, sort: '-created_at' },
+    canActivity,
+  );
+  const learnersReportQ = useAdminReportQuery('learners-by-programme', undefined, canReports);
   const funnelReportQ = useAdminReportQuery(
     'admissions-funnel',
     { from: monthFrom, to: monthTo },
-    canAccess('reports'),
+    canReports,
   );
   const hubOccReportQ = useAdminReportQuery(
     'hub-occupancy',
     { from: todayStr, to: todayStr },
-    canAccess('hub') && canAccess('reports'),
+    canHub && canReports,
   );
 
   const data = asRecord(dashQuery.data);
@@ -191,10 +203,19 @@ export function DashboardPage() {
       const fallbackLabel = key
         ? key.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
         : '';
+      let route = (meta?.route || pickStr(item, ['route', 'area'], 'inbox')).replace(
+        /^\/?admin\//,
+        '',
+      );
+      let label = pickStr(item, ['label', 'title', 'name']) || meta?.label || fallbackLabel;
+      if (key === 'requests' && !canInbox && canAdmissions) {
+        route = 'admissions';
+        label = 'Applications to review';
+      }
       return {
-        label: pickStr(item, ['label', 'title', 'name']) || meta?.label || fallbackLabel,
+        label,
         count,
-        route: (meta?.route || pickStr(item, ['route', 'area'], 'inbox')).replace(/^\/?admin\//, ''),
+        route,
         icon: pickStr(item, ['icon']) || meta?.icon || iconForKind(key),
       };
     })
@@ -328,48 +349,60 @@ export function DashboardPage() {
       )}
 
       <div className="kpis k3">
-        <KpiCard
-          label="New requests"
-          value={dashQuery.isLoading ? '…' : newRequests}
-          sub="In the inbox"
-          icon="inbox"
-        />
-        <KpiCard
-          label="Seats open"
-          value={dashQuery.isLoading ? '…' : seatsOpen}
-          sub="Across open cohorts"
-          icon="layers"
-          tone="accent"
-        />
-        <KpiCard
-          label="Active students"
-          value={dashQuery.isLoading ? '…' : activeStudents}
-          sub="In running cohorts"
-          icon="users"
-        />
-        <KpiCard
-          label="Awaiting allocation"
-          value={dashQuery.isLoading ? '…' : awaitingAllocation}
-          sub="Paid, no cohort yet"
-          icon="user-check"
-          tone="accent"
-        />
-        <KpiCard
-          label="Revenue collected"
-          value={dashQuery.isLoading ? '…' : ngn(revenueCollected)}
-          sub="Confirmed payments"
-          icon="wallet"
-        />
-        <KpiCard
-          label="To confirm"
-          value={dashQuery.isLoading ? '…' : toConfirm}
-          sub="Bank transfers"
-          icon="banknote"
-          tone="accent"
-        />
+        {(canInbox || canAdmissions) && (
+          <KpiCard
+            label={canInbox ? 'New requests' : 'New applications'}
+            value={dashQuery.isLoading ? '…' : newRequests}
+            sub={canInbox ? 'In the inbox' : 'Pending review'}
+            icon="inbox"
+          />
+        )}
+        {canCohorts && (
+          <KpiCard
+            label="Seats open"
+            value={dashQuery.isLoading ? '…' : seatsOpen}
+            sub="Across open cohorts"
+            icon="layers"
+            tone="accent"
+          />
+        )}
+        {canPeople && (
+          <KpiCard
+            label="Active students"
+            value={dashQuery.isLoading ? '…' : activeStudents}
+            sub="In running cohorts"
+            icon="users"
+          />
+        )}
+        {canAdmissions && (
+          <KpiCard
+            label="Awaiting allocation"
+            value={dashQuery.isLoading ? '…' : awaitingAllocation}
+            sub="Paid, no cohort yet"
+            icon="user-check"
+            tone="accent"
+          />
+        )}
+        {canFinance && (
+          <KpiCard
+            label="Revenue collected"
+            value={dashQuery.isLoading ? '…' : ngn(revenueCollected)}
+            sub="Confirmed payments"
+            icon="wallet"
+          />
+        )}
+        {canFinance && (
+          <KpiCard
+            label="To confirm"
+            value={dashQuery.isLoading ? '…' : toConfirm}
+            sub="Bank transfers"
+            icon="banknote"
+            tone="accent"
+          />
+        )}
       </div>
 
-      <div className="cols c21">
+      <div className={canActivity || canReports ? 'cols c21' : ''}>
         <div>
           <Card title="Needs your attention">
             {dashQuery.isLoading ? (
@@ -396,7 +429,7 @@ export function DashboardPage() {
             )}
           </Card>
 
-          {canAccess('cohorts') && (
+          {canCohorts && (
             <Card
               title="Cohorts at a glance"
               right={
@@ -465,71 +498,81 @@ export function DashboardPage() {
           )}
         </div>
 
-        <div>
-          <Card title="Recent activity" right={<Link to="/admin/activity">View all</Link>}>
-            {activityQuery.isLoading && !recentActivity.length ? (
-              <Loader size="sm" label="Loading activity…" />
-            ) : recentActivity.length ? (
-              <ul className="feed">
-                {recentActivity.map((a) => (
-                  <li key={a.id}>
-                    <Ic name={a.icon || iconForKind(a.kind)} />
-                    <span>
-                      <b>{activityActorName(a)}</b> {activityText(a)}
-                      <small>{ago(safeDate(a.created_at))}</small>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState title="No recent activity" icon="activity" />
+        {(canActivity || canReports) && (
+          <div>
+            {canActivity && (
+              <Card title="Recent activity" right={<Link to="/admin/activity">View all</Link>}>
+                {activityQuery.isLoading && !recentActivity.length ? (
+                  <Loader size="sm" label="Loading activity…" />
+                ) : recentActivity.length ? (
+                  <ul className="feed">
+                    {recentActivity.map((a) => (
+                      <li key={a.id}>
+                        <Ic name={a.icon || iconForKind(a.kind)} />
+                        <span>
+                          <b>{activityActorName(a)}</b> {activityText(a)}
+                          <small>{ago(safeDate(a.created_at))}</small>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <EmptyState title="No recent activity" icon="activity" />
+                )}
+              </Card>
             )}
-          </Card>
 
-          <Card title="Learners by programme">
-            {dashQuery.isLoading || (learnersReportQ.isLoading && !byProg.length) ? (
-              <Loader size="sm" label="Loading chart…" />
-            ) : byProg.length ? (
-              <BarChart data={byProg} height={120} label="Learners by programme" />
-            ) : (
-              <EmptyState title="No enrolment data yet" icon="bar-chart-3" />
+            {canReports && (
+              <Card title="Learners by programme">
+                {dashQuery.isLoading || (learnersReportQ.isLoading && !byProg.length) ? (
+                  <Loader size="sm" label="Loading chart…" />
+                ) : byProg.length ? (
+                  <BarChart data={byProg} height={120} label="Learners by programme" />
+                ) : (
+                  <EmptyState title="No enrolment data yet" icon="bar-chart-3" />
+                )}
+              </Card>
             )}
-          </Card>
-        </div>
-      </div>
-
-      <div className="cols c2">
-        {canAccess('hub') && (
-          <Card title="Hub right now" right={<Link to="/admin/hub">Open hub</Link>}>
-            {dashQuery.isLoading || (hubOccReportQ.isLoading && !spaces.length) ? (
-              <Loader size="sm" label="Loading hub occupancy…" />
-            ) : spaces.length ? (
-              <div className="hubnow">
-                {spaces.map((sp) => (
-                  <div key={sp.id}>
-                    <b>{sp.name}</b>
-                    <span className={`pl ${sp.tone}`}>{sp.statusLabel}</span>
-                    <Bar pct={sp.occupancyPct} />
-                    <small>{sp.occupancyPct}% booked today</small>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState title="No hub spaces configured" icon="door-closed" />
-            )}
-          </Card>
+          </div>
         )}
-
-        <Card title="Funnel this month">
-          {dashQuery.isLoading || (funnelReportQ.isLoading && !funnelData.length) ? (
-            <Loader size="sm" label="Loading funnel…" />
-          ) : funnelData.length ? (
-            <HorizontalBars data={funnelData} />
-          ) : (
-            <EmptyState title="No funnel data yet" icon="trending-up" />
-          )}
-        </Card>
       </div>
+
+      {((canHub && canReports) || canReports) && (
+        <div className="cols c2">
+          {canHub && canReports && (
+            <Card title="Hub right now" right={<Link to="/admin/hub">Open hub</Link>}>
+              {dashQuery.isLoading || (hubOccReportQ.isLoading && !spaces.length) ? (
+                <Loader size="sm" label="Loading hub occupancy…" />
+              ) : spaces.length ? (
+                <div className="hubnow">
+                  {spaces.map((sp) => (
+                    <div key={sp.id}>
+                      <b>{sp.name}</b>
+                      <span className={`pl ${sp.tone}`}>{sp.statusLabel}</span>
+                      <Bar pct={sp.occupancyPct} />
+                      <small>{sp.occupancyPct}% booked today</small>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState title="No hub spaces configured" icon="door-closed" />
+              )}
+            </Card>
+          )}
+
+          {canReports && (
+            <Card title="Funnel this month">
+              {dashQuery.isLoading || (funnelReportQ.isLoading && !funnelData.length) ? (
+                <Loader size="sm" label="Loading funnel…" />
+              ) : funnelData.length ? (
+                <HorizontalBars data={funnelData} />
+              ) : (
+                <EmptyState title="No funnel data yet" icon="trending-up" />
+              )}
+            </Card>
+          )}
+        </div>
+      )}
     </>
   );
 }

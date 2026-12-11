@@ -26,7 +26,7 @@ import { NewSessionModal } from './FacSchedulePage';
 
 export function FacTodayPage() {
   const { db, logAct } = usePlatformData();
-  const { ids } = useAuth();
+  const { ids, user } = useAuth();
   const { openModal, openDrawer } = useOverlay();
   const { toast } = useToast();
 
@@ -46,7 +46,7 @@ export function FacTodayPage() {
   return (
     <>
       <PageHeader
-        title={`Good day, ${fac.name.split(' ')[0]}`}
+        title={`Good day, ${(user?.name || fac.name).split(' ')[0]}`}
         sub="Your cohorts, sessions and grading at a glance."
         actions={
           <button

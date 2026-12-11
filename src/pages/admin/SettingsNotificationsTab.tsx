@@ -45,6 +45,99 @@ interface NormalizedChannelRow {
   key: string;
   label: string;
   flags: ChannelFlags;
+  locked: ChannelFlags;
+}
+
+function readChannelEntry(
+  rec: Record<string, unknown>,
+  ch: 'email' | 'whatsapp' | 'in_app',
+): { enabled: boolean; locked: boolean } {
+  // 1. Check if `rec.channels` is an array (e.g. ["email", "in_app"] or [{ channel: "email", enabled: true }])
+  if (Array.isArray(rec.channels)) {
+    const arr = rec.channels as unknown[];
+    if (arr.every((x) => typeof x === 'string')) {
+      const lower = (arr as string[]).map((s) => s.toLowerCase());
+      const lockedArr = Array.isArray(rec.locked_channels)
+        ? (rec.locked_channels as unknown[]).map((s) => String(s).toLowerCase())
+        : [];
+      return { enabled: lower.includes(ch), locked: lockedArr.includes(ch) };
+    }
+    const found = arr.find(
+      (x) =>
+        x &&
+        typeof x === 'object' &&
+        String((x as Record<string, unknown>).channel || (x as Record<string, unknown>).key || '').toLowerCase() === ch,
+    ) as Record<string, unknown> | undefined;
+    if (found) {
+      return {
+        enabled: Boolean(found.enabled ?? found.active ?? found.value ?? found.on),
+        locked: Boolean(found.locked ?? found.required),
+      };
+    }
+  }
+
+  // 2. Check nested `rec.channels` object (e.g. { email: true, ... } or { email: { enabled: true, locked: false } })
+  const nested =
+    rec.channels && typeof rec.channels === 'object' && !Array.isArray(rec.channels)
+      ? (rec.channels as Record<string, unknown>)
+      : null;
+
+  const rawVal =
+    nested && ch in nested
+      ? nested[ch]
+      : ch in rec
+        ? rec[ch]
+        : `${ch}_enabled` in rec
+          ? rec[`${ch}_enabled`]
+          : undefined;
+
+  const lockedList = Array.isArray(rec.locked_channels)
+    ? (rec.locked_channels as unknown[]).map((s) => String(s).toLowerCase())
+    : Array.isArray(rec.required_channels)
+      ? (rec.required_channels as unknown[]).map((s) => String(s).toLowerCase())
+      : [];
+
+  if (rawVal && typeof rawVal === 'object') {
+    const obj = rawVal as Record<string, unknown>;
+    return {
+      enabled: Boolean(obj.enabled ?? obj.active ?? obj.value ?? obj.on),
+      locked: Boolean(obj.locked ?? obj.required) || lockedList.includes(ch),
+    };
+  }
+
+  if (typeof rawVal === 'boolean' || typeof rawVal === 'number') {
+    return { enabled: Boolean(rawVal), locked: lockedList.includes(ch) };
+  }
+
+  if (Array.isArray(rec.enabled_channels)) {
+    const lower = (rec.enabled_channels as unknown[]).map((s) => String(s).toLowerCase());
+    return { enabled: lower.includes(ch), locked: lockedList.includes(ch) };
+  }
+
+  return { enabled: false, locked: lockedList.includes(ch) };
+}
+
+function parseRowFromRecord(key: string, rec: Record<string, unknown>): NormalizedChannelRow {
+  const email = readChannelEntry(rec, 'email');
+  const whatsapp = readChannelEntry(rec, 'whatsapp');
+  const inApp = readChannelEntry(rec, 'in_app');
+  return {
+    key,
+    label:
+      (typeof rec.label === 'string' && rec.label) ||
+      (typeof rec.name === 'string' && rec.name) ||
+      formatTemplateKey(key),
+    flags: {
+      email: email.enabled,
+      whatsapp: whatsapp.enabled,
+      in_app: inApp.enabled,
+    },
+    locked: {
+      email: email.locked,
+      whatsapp: whatsapp.locked,
+      in_app: inApp.locked,
+    },
+  };
 }
 
 function normalizeChannelMatrix(data: NotificationChannelsResponse | undefined): NormalizedChannelRow[] {
@@ -61,37 +154,14 @@ function normalizeChannelMatrix(data: NotificationChannelsResponse | undefined):
       const rec = item as Record<string, unknown>;
       const key = String(rec.key || rec.template || rec.id || '');
       if (!key) continue;
-      rows.push({
-        key,
-        label:
-          (typeof rec.label === 'string' && rec.label) ||
-          (typeof rec.name === 'string' && rec.name) ||
-          formatTemplateKey(key),
-        flags: {
-          email: Boolean(rec.email),
-          whatsapp: Boolean(rec.whatsapp),
-          in_app: Boolean(rec.in_app),
-        },
-      });
+      rows.push(parseRowFromRecord(key, rec));
     }
     return rows;
   }
 
   for (const [key, val] of Object.entries(source as Record<string, unknown>)) {
     if (!val || typeof val !== 'object') continue;
-    const rec = val as Record<string, unknown>;
-    rows.push({
-      key,
-      label:
-        (typeof rec.label === 'string' && rec.label) ||
-        (typeof rec.name === 'string' && rec.name) ||
-        formatTemplateKey(key),
-      flags: {
-        email: Boolean(rec.email),
-        whatsapp: Boolean(rec.whatsapp),
-        in_app: Boolean(rec.in_app),
-      },
-    });
+    rows.push(parseRowFromRecord(key, val as Record<string, unknown>));
   }
 
   return rows;
@@ -659,8 +729,26 @@ export function SettingsNotificationsTab() {
   );
 
   const handleSaveChannels = async () => {
+    const changedTemplates: Record<string, ChannelFlags> = {};
+    for (const r of serverRows) {
+      const d = draftChannels[r.key];
+      if (!d) continue;
+      if (
+        d.email !== r.flags.email ||
+        d.whatsapp !== r.flags.whatsapp ||
+        d.in_app !== r.flags.in_app
+      ) {
+        changedTemplates[r.key] = {
+          email: Boolean(d.email),
+          whatsapp: Boolean(d.whatsapp),
+          in_app: Boolean(d.in_app),
+        };
+      }
+    }
+    if (!Object.keys(changedTemplates).length) return;
+
     try {
-      await updateChannelsMut.mutateAsync({ templates: draftChannels });
+      await updateChannelsMut.mutateAsync({ templates: changedTemplates });
       toast('Notification channels updated.');
     } catch (err) {
       toast(
@@ -747,25 +835,35 @@ export function SettingsNotificationsTab() {
                             <b>{row.label}</b>
                             <small className="sub">{row.key}</small>
                           </td>
-                          {(['email', 'whatsapp', 'in_app'] as const).map((ch) => (
-                            <td key={ch} className="c">
-                              <button
-                                type="button"
-                                className={`swt ${flags[ch] ? 'on' : ''}`}
-                                aria-pressed={flags[ch]}
-                                aria-label={`${row.label} ${ch}`}
-                                onClick={() =>
-                                  setDraftChannels((prev) => ({
-                                    ...prev,
-                                    [row.key]: {
-                                      ...(prev[row.key] || row.flags),
-                                      [ch]: !flags[ch],
-                                    },
-                                  }))
-                                }
-                              />
-                            </td>
-                          ))}
+                          {(['email', 'whatsapp', 'in_app'] as const).map((ch) => {
+                            const isLocked = row.locked[ch];
+                            return (
+                              <td key={ch} className="c">
+                                <button
+                                  type="button"
+                                  className={`swt ${flags[ch] ? 'on' : ''}`}
+                                  disabled={isLocked}
+                                  title={
+                                    isLocked
+                                      ? 'This channel is required and cannot be switched off'
+                                      : undefined
+                                  }
+                                  aria-pressed={flags[ch]}
+                                  aria-label={`${row.label} ${ch}`}
+                                  onClick={() => {
+                                    if (isLocked) return;
+                                    setDraftChannels((prev) => ({
+                                      ...prev,
+                                      [row.key]: {
+                                        ...(prev[row.key] || row.flags),
+                                        [ch]: !flags[ch],
+                                      },
+                                    }));
+                                  }}
+                                />
+                              </td>
+                            );
+                          })}
                         </tr>
                       );
                     })}

@@ -525,7 +525,7 @@ export function HubPage() {
   const [spaceQuery, setSpaceQuery] = useState('');
   const [debouncedSpaceQuery, setDebouncedSpaceQuery] = useState('');
   const [spacePage, setSpacePage] = useState(1);
-  const perPage = 15;
+  const perPage = 10;
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSpaceQuery(spaceQuery.trim()), 300);

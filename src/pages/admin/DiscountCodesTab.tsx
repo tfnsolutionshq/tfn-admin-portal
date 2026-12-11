@@ -851,7 +851,7 @@ export function DiscountCodesTab() {
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [page, setPage] = useState(1);
-  const perPage = 15;
+  const perPage = 10;
 
   const [togglingId, setTogglingId] = useState<string | null>(null);
 

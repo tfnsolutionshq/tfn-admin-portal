@@ -835,7 +835,7 @@ export function CertificatesPage() {
   const [ruleErrs, setRuleErrs] = useState<Record<string, string>>({});
   const [ruleFormErr, setRuleFormErr] = useState('');
 
-  const perPage = 15;
+  const perPage = 10;
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedCertQuery(certQuery.trim()), 300);

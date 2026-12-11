@@ -29,7 +29,7 @@ function dueTxt(d: Date): string {
 
 export function StuTodayPage() {
   const { db } = usePlatformData();
-  const { ids } = useAuth();
+  const { ids, user } = useAuth();
   const { toast } = useToast();
   const { activeEnrols, cohort, setSelectedCohort } = useStudentCohort();
 
@@ -66,7 +66,7 @@ export function StuTodayPage() {
       <div className="hero-s">
         <div>
           <span className="pl lt">{cohort.name}</span>
-          <h1>Hi {student.name.split(' ')[0]}, let's keep going</h1>
+          <h1>Hi {(user?.name || student.name).split(' ')[0]}, let's keep going</h1>
           <p>
             {nx ? `Up next: ${nx.title}` : 'You have finished everything so far. Great work.'}
           </p>

@@ -348,6 +348,38 @@ export interface UpdateFaqPayload {
   sort_order?: number;
 }
 
+/* ===== Video Categories ===== */
+
+export interface VideoCategoriesListParams {
+  page?: number;
+  per_page?: number;
+  q?: string;
+  sort?: string;
+}
+
+export interface AdminVideoCategory {
+  id: string;
+  name: string;
+  slug?: string | null;
+  sort_order?: number | null;
+  videos_count?: number | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  [key: string]: unknown;
+}
+
+export type AdminVideoCategoriesListResponse = PaginatedResponse<AdminVideoCategory>;
+
+export interface CreateVideoCategoryPayload {
+  name: string;
+  sort_order?: number;
+}
+
+export interface UpdateVideoCategoryPayload {
+  name?: string;
+  sort_order?: number;
+}
+
 /* ===== Videos ===== */
 
 export type VideoStatus = 'draft' | 'published';
@@ -364,8 +396,9 @@ export interface VideosListParams {
 export interface AdminVideo {
   id: string;
   title: string;
-  category?: string | null;
+  category?: string | { id?: string; name?: string; slug?: string } | null;
   description?: string | null;
+  icon?: string | null;
   sort_order?: number | null;
   status?: VideoStatus | string | null;
   video_url?: string | null;
@@ -391,6 +424,7 @@ export interface CreateVideoPayload {
   title: string;
   category: string;
   description?: string | null;
+  icon?: string | null;
   sort_order?: number;
 }
 
@@ -398,5 +432,6 @@ export interface UpdateVideoPayload {
   title?: string;
   category?: string;
   description?: string | null;
+  icon?: string | null;
   sort_order?: number;
 }

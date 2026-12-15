@@ -13,6 +13,8 @@ import type {
   AdminTalentListResponse,
   AdminTalentProfile,
   AdminVideo,
+  AdminVideoCategoriesListResponse,
+  AdminVideoCategory,
   AdminVideosListResponse,
   BlogCategoriesListParams,
   BlogPostsListParams,
@@ -23,6 +25,7 @@ import type {
   CreateFaqPayload,
   CreateStoryPayload,
   CreateTalentPayload,
+  CreateVideoCategoryPayload,
   CreateVideoPayload,
   FaqsListParams,
   PublishBlogPostPayload,
@@ -35,7 +38,9 @@ import type {
   UpdateFaqPayload,
   UpdateStoryPayload,
   UpdateTalentPayload,
+  UpdateVideoCategoryPayload,
   UpdateVideoPayload,
+  VideoCategoriesListParams,
   VideosListParams,
 } from '@/core/api/cms.types';
 
@@ -343,6 +348,37 @@ export const cmsService = {
 
   deleteFaq(id: string): Promise<void> {
     return httpClient.delete<void>(ENDPOINTS.admin.content.faqs.delete(id));
+  },
+
+  /* ===== Video Categories ===== */
+
+  listVideoCategories(
+    params?: VideoCategoriesListParams,
+  ): Promise<AdminVideoCategoriesListResponse> {
+    return httpClient.getRaw<AdminVideoCategoriesListResponse>(
+      `${ENDPOINTS.admin.content.videoCategories.list}${buildBlogCategoriesQuery(params)}`,
+    );
+  },
+
+  createVideoCategory(payload: CreateVideoCategoryPayload): Promise<AdminVideoCategory> {
+    return httpClient.post<AdminVideoCategory>(
+      ENDPOINTS.admin.content.videoCategories.create,
+      payload,
+    );
+  },
+
+  updateVideoCategory(
+    id: string,
+    payload: UpdateVideoCategoryPayload,
+  ): Promise<AdminVideoCategory> {
+    return httpClient.patch<AdminVideoCategory>(
+      ENDPOINTS.admin.content.videoCategories.update(id),
+      payload,
+    );
+  },
+
+  deleteVideoCategory(id: string): Promise<void> {
+    return httpClient.delete<void>(ENDPOINTS.admin.content.videoCategories.delete(id));
   },
 
   /* ===== Videos ===== */

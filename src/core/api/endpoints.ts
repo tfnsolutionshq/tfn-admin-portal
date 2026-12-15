@@ -264,6 +264,12 @@ export const ENDPOINTS = {
         unpublish: (id: string) => `/admin/content/faqs/${encodeURIComponent(id)}/unpublish`,
         delete: (id: string) => `/admin/content/faqs/${encodeURIComponent(id)}`,
       },
+      videoCategories: {
+        list: '/admin/content/video-categories',
+        create: '/admin/content/video-categories',
+        update: (id: string) => `/admin/content/video-categories/${encodeURIComponent(id)}`,
+        delete: (id: string) => `/admin/content/video-categories/${encodeURIComponent(id)}`,
+      },
       videos: {
         list: '/admin/content/videos',
         create: '/admin/content/videos',

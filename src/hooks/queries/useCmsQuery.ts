@@ -9,6 +9,7 @@ import type {
   CreateFaqPayload,
   CreateStoryPayload,
   CreateTalentPayload,
+  CreateVideoCategoryPayload,
   CreateVideoPayload,
   FaqsListParams,
   PublishBlogPostPayload,
@@ -21,7 +22,9 @@ import type {
   UpdateFaqPayload,
   UpdateStoryPayload,
   UpdateTalentPayload,
+  UpdateVideoCategoryPayload,
   UpdateVideoPayload,
+  VideoCategoriesListParams,
   VideosListParams,
 } from '@/core/api/cms.types';
 import { queryKeys } from '@/core/query/queryKeys';
@@ -482,6 +485,52 @@ export function useDeleteFaqMutation() {
     mutationFn: (id: string) => cmsService.deleteFaq(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.content.faqs.all });
+    },
+  });
+}
+
+/* ===== Video Categories ===== */
+
+export function useVideoCategoriesQuery(params?: VideoCategoriesListParams, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.admin.content.videoCategories.list(
+      (params ?? {}) as Record<string, unknown>,
+    ),
+    queryFn: () => cmsService.listVideoCategories(params),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCreateVideoCategoryMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateVideoCategoryPayload) => cmsService.createVideoCategory(payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.admin.content.videoCategories.all });
+    },
+  });
+}
+
+export function useUpdateVideoCategoryMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: UpdateVideoCategoryPayload }) =>
+      cmsService.updateVideoCategory(id, payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.admin.content.videoCategories.all });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.content.videos.all });
+    },
+  });
+}
+
+export function useDeleteVideoCategoryMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => cmsService.deleteVideoCategory(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.admin.content.videoCategories.all });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.content.videos.all });
     },
   });
 }

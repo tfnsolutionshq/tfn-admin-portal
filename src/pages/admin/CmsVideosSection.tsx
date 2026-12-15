@@ -1,21 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useOverlay } from '@/app/providers/OverlayContext';
 import { useToast } from '@/app/providers/ToastContext';
 import { httpClient } from '@/core/api';
 import type {
   AdminVideo,
+  AdminVideoCategory,
   CreateVideoPayload,
   UpdateVideoPayload,
 } from '@/core/api/cms.types';
 import { ApiError } from '@/core/api/types';
 import {
+  useCreateVideoCategoryMutation,
   useCreateVideoMutation,
+  useDeleteVideoCategoryMutation,
   useDeleteVideoMutation,
   usePublishVideoMutation,
   useUnpublishVideoMutation,
+  useUpdateVideoCategoryMutation,
   useUpdateVideoMutation,
   useUploadVideoMediaMutation,
+  useVideoCategoriesQuery,
   useVideoDetailQuery,
   useVideosListQuery,
 } from '@/hooks/queries';
@@ -29,18 +34,27 @@ import { ChipsBar } from '@/shared/components/ui/TabsBar';
 
 /* ===== Helpers ===== */
 
-const VIDEO_CATEGORY_OPTIONS = [
-  { v: 'Campus life', l: 'Campus life' },
-  { v: 'Student stories', l: 'Student stories' },
-  { v: 'Programmes', l: 'Programmes' },
-  { v: 'Events', l: 'Events' },
-  { v: 'Tutorials', l: 'Tutorials' },
+const VIDEO_ICON_OPTIONS = [
+  { v: 'play-circle', l: 'Play circle (default)' },
+  { v: 'video', l: 'Video camera' },
+  { v: 'film', l: 'Film reel' },
+  { v: 'camera', l: 'Camera' },
+  { v: 'mic', l: 'Microphone (interviews)' },
+  { v: 'tv', l: 'Screen / TV (demos)' },
+  { v: 'graduation-cap', l: 'Graduation cap (programmes)' },
+  { v: 'users', l: 'Users (campus life)' },
+  { v: 'sparkles', l: 'Sparkles (highlights)' },
+  { v: 'award', l: 'Award (success stories)' },
+  { v: 'code-2', l: 'Code (tutorials)' },
+  { v: 'megaphone', l: 'Megaphone (announcements)' },
+  { v: 'briefcase', l: 'Briefcase (careers)' },
 ];
 
-const VIDEO_CATEGORY_FILTER_OPTIONS = [
-  { v: '', l: 'All categories' },
-  ...VIDEO_CATEGORY_OPTIONS,
-];
+function videoCategoryName(v: AdminVideo | null | undefined): string {
+  if (!v || !v.category) return '';
+  if (typeof v.category === 'string') return v.category;
+  return v.category.name || '';
+}
 
 function resolveMediaUrl(raw: string | null | undefined): string {
   if (!raw || !raw.trim()) return '';
@@ -92,6 +106,242 @@ function isAllowedVideoFile(file: File): boolean {
   const mime = (file.type || '').toLowerCase();
   if (['video/mp4', 'video/webm', 'video/quicktime'].includes(mime)) return true;
   return /\.(mp4|webm|mov)$/i.test(file.name);
+}
+
+/* ===== Video Categories Management Modal ===== */
+
+function VideoCategoriesModal() {
+  const { closeOverlays } = useOverlay();
+  const { toast } = useToast();
+
+  const catsQ = useVideoCategoriesQuery({ per_page: 100, sort: 'sort_order' });
+  const createMut = useCreateVideoCategoryMutation();
+  const updateMut = useUpdateVideoCategoryMutation();
+  const deleteMut = useDeleteVideoCategoryMutation();
+
+  const [newName, setNewName] = useState('');
+  const [newOrder, setNewOrder] = useState('1');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editOrder, setEditOrder] = useState('');
+  const [formErr, setFormErr] = useState('');
+
+  const categories = catsQ.data?.data || [];
+
+  const handleCreate = async () => {
+    setFormErr('');
+    if (!newName.trim()) {
+      setFormErr('Enter a category name.');
+      return;
+    }
+    try {
+      await createMut.mutateAsync({
+        name: newName.trim(),
+        sort_order: newOrder.trim() ? Number(newOrder) : undefined,
+      });
+      setNewName('');
+      setNewOrder(String(categories.length + 2));
+      toast('Video category created.');
+    } catch (err) {
+      setFormErr(err instanceof ApiError ? err.message : 'Unable to create category.');
+    }
+  };
+
+  const startEdit = (c: AdminVideoCategory) => {
+    setEditingId(c.id);
+    setEditName(c.name);
+    setEditOrder(c.sort_order !== null && c.sort_order !== undefined ? String(c.sort_order) : '1');
+    setFormErr('');
+  };
+
+  const handleUpdate = async (id: string) => {
+    setFormErr('');
+    if (!editName.trim()) {
+      setFormErr('Category name cannot be empty.');
+      return;
+    }
+    try {
+      await updateMut.mutateAsync({
+        id,
+        payload: {
+          name: editName.trim(),
+          sort_order: editOrder.trim() ? Number(editOrder) : undefined,
+        },
+      });
+      setEditingId(null);
+      toast('Video category updated.');
+    } catch (err) {
+      setFormErr(err instanceof ApiError ? err.message : 'Unable to update category.');
+    }
+  };
+
+  const handleDelete = async (c: AdminVideoCategory) => {
+    setFormErr('');
+    try {
+      await deleteMut.mutateAsync(c.id);
+      toast(`Deleted category "${c.name}".`);
+    } catch (err) {
+      setFormErr(err instanceof ApiError ? err.message : 'Unable to delete category.');
+    }
+  };
+
+  return (
+    <>
+      {formErr && (
+        <div className="callout bad" style={{ marginBottom: 12 }}>
+          <Ic name="circle-alert" />
+          <span>{formErr}</span>
+        </div>
+      )}
+
+      <div className="row" style={{ gap: 8, marginBottom: 14, alignItems: 'flex-end' }}>
+        <div className="fld" style={{ flex: 1, margin: 0 }}>
+          <label>New category name</label>
+          <input
+            className="inp"
+            placeholder="e.g. Campus life"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleCreate();
+              }
+            }}
+          />
+        </div>
+        <div className="fld" style={{ width: 84, margin: 0 }}>
+          <label>Order</label>
+          <input
+            type="number"
+            min={0}
+            className="inp"
+            value={newOrder}
+            onChange={(e) => setNewOrder(e.target.value)}
+          />
+        </div>
+        <button
+          type="button"
+          className="btn btn-brand btn-sm"
+          disabled={createMut.isPending}
+          onClick={handleCreate}
+        >
+          <Ic name="plus" />
+          {createMut.isPending ? 'Adding…' : 'Add'}
+        </button>
+      </div>
+
+      {catsQ.isLoading ? (
+        <Loader label="Loading video categories…" />
+      ) : catsQ.isError ? (
+        <div className="callout bad">
+          <Ic name="circle-alert" />
+          <span>{(catsQ.error as Error)?.message || 'Unable to load video categories.'}</span>
+          <button
+            type="button"
+            className="btn btn-line btn-sm"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => catsQ.refetch()}
+          >
+            Retry
+          </button>
+        </div>
+      ) : categories.length === 0 ? (
+        <p className="muted">No video categories yet. Add one above.</p>
+      ) : (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            maxHeight: 320,
+            overflowY: 'auto',
+          }}
+        >
+          {categories.map((c) => {
+            const isEditing = editingId === c.id;
+            return (
+              <div
+                key={c.id}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: 10,
+                  border: '1px solid var(--line)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                {isEditing ? (
+                  <>
+                    <input
+                      className="inp"
+                      style={{ flex: 1 }}
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                    />
+                    <input
+                      type="number"
+                      className="inp"
+                      style={{ width: 70 }}
+                      value={editOrder}
+                      onChange={(e) => setEditOrder(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-brand btn-sm"
+                      disabled={updateMut.isPending}
+                      onClick={() => handleUpdate(c.id)}
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-line btn-sm"
+                      onClick={() => setEditingId(null)}
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ flex: 1 }}>
+                      <b>{c.name}</b>
+                      <small className="sub">
+                        Order {c.sort_order ?? 0}
+                        {typeof c.videos_count === 'number' ? ` · ${c.videos_count} videos` : ''}
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-line btn-sm"
+                      onClick={() => startEdit(c)}
+                    >
+                      <Ic name="pencil" />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-line btn-sm"
+                      disabled={deleteMut.isPending}
+                      onClick={() => handleDelete(c)}
+                    >
+                      <Ic name="trash-2" />
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="mf" style={{ marginTop: 14 }}>
+        <button type="button" className="btn btn-line" onClick={closeOverlays}>
+          Done
+        </button>
+      </div>
+    </>
+  );
 }
 
 /* ===== Delete Video Modal ===== */
@@ -181,6 +431,7 @@ export function CmsVideosTab() {
     return () => clearTimeout(t);
   }, [query]);
 
+  const catsQ = useVideoCategoriesQuery({ per_page: 100, sort: 'sort_order' });
   const videosQ = useVideosListQuery({
     page,
     per_page: perPage,
@@ -192,6 +443,14 @@ export function CmsVideosTab() {
 
   const publishMut = usePublishVideoMutation();
   const unpublishMut = useUnpublishVideoMutation();
+
+  const categoryFilterOptions = useMemo(
+    () => [
+      { v: '', l: 'All categories' },
+      ...(catsQ.data?.data || []).map((c) => ({ v: c.name, l: c.name })),
+    ],
+    [catsQ.data],
+  );
 
   const rows = videosQ.data?.data || [];
   const meta = videosQ.data?.meta;
@@ -248,7 +507,7 @@ export function CmsVideosTab() {
           <div style={{ minWidth: 160 }}>
             <CustomDropdown
               value={catFilter}
-              options={VIDEO_CATEGORY_FILTER_OPTIONS}
+              options={categoryFilterOptions}
               onChange={(v) => {
                 setCatFilter(v);
                 setPage(1);
@@ -266,6 +525,14 @@ export function CmsVideosTab() {
               }}
             />
           </div>
+          <button
+            type="button"
+            className="btn btn-line btn-sm"
+            onClick={() => openModal('Video categories', () => <VideoCategoriesModal />)}
+          >
+            <Ic name="folder" />
+            Categories
+          </button>
           <button
             type="button"
             className="btn btn-brand btn-sm"
@@ -311,7 +578,7 @@ export function CmsVideosTab() {
                   render: (v) => (
                     <div className="pc">
                       <span className="rt">
-                        <Ic name="video" />
+                        <Ic name={v.icon || 'play-circle'} />
                       </span>
                       <span>
                         <b>{v.title}</b>
@@ -328,7 +595,7 @@ export function CmsVideosTab() {
                 {
                   header: 'Category',
                   className: 'nowrap',
-                  render: (v) => v.category || '—',
+                  render: (v) => videoCategoryName(v) || '—',
                 },
                 {
                   header: 'Video file',
@@ -416,6 +683,7 @@ export function CmsVideoEditor({ itemId }: { itemId?: string }) {
 
   const isNew = !itemId || itemId === 'new';
   const detailQ = useVideoDetailQuery(isNew ? null : itemId, !isNew);
+  const catsQ = useVideoCategoriesQuery({ per_page: 100, sort: 'sort_order' });
 
   const createMut = useCreateVideoMutation();
   const updateMut = useUpdateVideoMutation();
@@ -424,8 +692,9 @@ export function CmsVideoEditor({ itemId }: { itemId?: string }) {
   const unpublishMut = useUnpublishVideoMutation();
 
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState('Campus life');
+  const [category, setCategory] = useState('');
   const [description, setDescription] = useState('');
+  const [icon, setIcon] = useState('play-circle');
   const [sortOrder, setSortOrder] = useState('1');
   const [altText, setAltText] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
@@ -437,12 +706,22 @@ export function CmsVideoEditor({ itemId }: { itemId?: string }) {
   const [fieldErrs, setFieldErrs] = useState<Record<string, string>>({});
   const [formErr, setFormErr] = useState('');
 
+  const backendCategories = catsQ.data?.data || [];
+
+  // Default new video's category to the first available backend category once loaded
+  useEffect(() => {
+    if (isNew && !category && backendCategories.length > 0) {
+      setCategory(backendCategories[0].name);
+    }
+  }, [isNew, category, backendCategories]);
+
   useEffect(() => {
     const v = detailQ.data;
     if (!v || isNew || hydratedId === v.id) return;
     setTitle(v.title || '');
-    setCategory(v.category || 'Campus life');
+    setCategory(videoCategoryName(v));
     setDescription(v.description || '');
+    setIcon(v.icon || 'play-circle');
     setSortOrder(v.sort_order !== null && v.sort_order !== undefined ? String(v.sort_order) : '1');
     setAltText(v.media?.alt_text || '');
     setVideoUrl(videoMediaUrl(v));
@@ -488,6 +767,7 @@ export function CmsVideoEditor({ itemId }: { itemId?: string }) {
           title: title.trim(),
           category: category.trim(),
           description: description.trim() || null,
+          icon: icon.trim() || 'play-circle',
           sort_order: orderNum,
         };
         saved = await createMut.mutateAsync(payload);
@@ -496,6 +776,7 @@ export function CmsVideoEditor({ itemId }: { itemId?: string }) {
           title: title.trim(),
           category: category.trim(),
           description: description.trim() || null,
+          icon: icon.trim() || 'play-circle',
           sort_order: orderNum,
         };
         saved = await updateMut.mutateAsync({ id: itemId!, payload });
@@ -608,10 +889,15 @@ export function CmsVideoEditor({ itemId }: { itemId?: string }) {
   }
 
   const isPublished = detailQ.data ? videoStatusKey(detailQ.data) === 'published' : false;
+  const baseCatOptions = backendCategories.map((c) => ({ v: c.name, l: c.name }));
   const catOptions =
-    category && !VIDEO_CATEGORY_OPTIONS.some((c) => c.v === category)
-      ? [{ v: category, l: category }, ...VIDEO_CATEGORY_OPTIONS]
-      : VIDEO_CATEGORY_OPTIONS;
+    category && !baseCatOptions.some((c) => c.v === category)
+      ? [{ v: category, l: category }, ...baseCatOptions]
+      : baseCatOptions;
+  const iconOptions =
+    icon && !VIDEO_ICON_OPTIONS.some((o) => o.v === icon)
+      ? [{ v: icon, l: icon }, ...VIDEO_ICON_OPTIONS]
+      : VIDEO_ICON_OPTIONS;
 
   return (
     <>
@@ -741,9 +1027,30 @@ export function CmsVideoEditor({ itemId }: { itemId?: string }) {
                     setCategory(v);
                     setFieldErrs((prev) => ({ ...prev, category: '' }));
                   }}
-                  placeholder="Select category"
+                  placeholder={catsQ.isLoading ? 'Loading categories…' : 'Select category'}
                 />
                 {fieldErrs.category && <span className="emsg">{fieldErrs.category}</span>}
+              </div>
+
+              <div className="fld">
+                <label>Icon</label>
+                <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                  <span className="rt" style={{ flexShrink: 0 }}>
+                    <Ic name={icon || 'play-circle'} />
+                  </span>
+                  <div style={{ flex: 1 }}>
+                    <CustomDropdown
+                      value={icon}
+                      options={iconOptions}
+                      onChange={(v) => {
+                        setIcon(v);
+                        setFieldErrs((prev) => ({ ...prev, icon: '' }));
+                      }}
+                      placeholder="Select icon"
+                    />
+                  </div>
+                </div>
+                {fieldErrs.icon && <span className="emsg">{fieldErrs.icon}</span>}
               </div>
 
               <div className="fld">
@@ -857,12 +1164,13 @@ export function CmsVideoEditor({ itemId }: { itemId?: string }) {
                 />
               ) : (
                 <div className="vp" style={{ pointerEvents: 'none', marginBottom: 12 }}>
-                  <Ic name="video" />
+                  <Ic name={icon || 'play-circle'} />
                   <span>No video uploaded yet</span>
                 </div>
               )}
               {category && (
-                <span className="pl info" style={{ marginBottom: 6, display: 'inline-flex' }}>
+                <span className="pl info" style={{ marginBottom: 6, display: 'inline-flex', gap: 5 }}>
+                  <Ic name={icon || 'play-circle'} />
                   {category}
                 </span>
               )}

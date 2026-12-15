@@ -187,6 +187,11 @@ export const queryKeys = {
           ['admin', 'content', 'faqs', 'list', params ?? {}] as const,
         detail: (id: string) => ['admin', 'content', 'faqs', 'detail', id] as const,
       },
+      videoCategories: {
+        all: ['admin', 'content', 'video-categories'] as const,
+        list: (params?: Record<string, unknown>) =>
+          ['admin', 'content', 'video-categories', 'list', params ?? {}] as const,
+      },
       videos: {
         all: ['admin', 'content', 'videos'] as const,
         list: (params?: Record<string, unknown>) =>

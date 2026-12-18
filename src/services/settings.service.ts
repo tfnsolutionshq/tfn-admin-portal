@@ -16,10 +16,13 @@ import type {
   PlatformSettingsResponse,
   PreviewNotificationTemplatePayload,
   RoleMatrixRecord,
+  StandardFeeResponse,
+  UpdateIntegrationPayload,
   UpdateNotificationChannelsPayload,
   UpdateNotificationTemplatePayload,
   UpdatePlatformSettingsPayload,
   UpdateRoleMatrixPayload,
+  UpdateStandardFeePayload,
 } from '@/core/api/settings.types';
 
 export interface UploadedLogoFile {
@@ -40,12 +43,31 @@ export const settingsService = {
     return httpClient.put<PlatformSettingsResponse>(ENDPOINTS.admin.settings.platform, payload);
   },
 
+  getStandardFee(): Promise<StandardFeeResponse> {
+    return httpClient.get<StandardFeeResponse>(ENDPOINTS.admin.settings.standardFee);
+  },
+
+  updateStandardFee(payload: UpdateStandardFeePayload): Promise<StandardFeeResponse> {
+    return httpClient.put<StandardFeeResponse>(ENDPOINTS.admin.settings.standardFee, payload);
+  },
+
   getIntegrationsStatus(): Promise<IntegrationsStatusResponse> {
     return httpClient.get<IntegrationsStatusResponse>(ENDPOINTS.admin.settings.integrations);
   },
 
   createIntegration(payload: CreateIntegrationPayload): Promise<AdminIntegrationItem> {
     return httpClient.post<AdminIntegrationItem>(ENDPOINTS.admin.settings.integrations, payload);
+  },
+
+  updateIntegration(key: string, payload: UpdateIntegrationPayload): Promise<AdminIntegrationItem> {
+    return httpClient.patch<AdminIntegrationItem>(
+      ENDPOINTS.admin.settings.integrationDetail(key),
+      payload,
+    );
+  },
+
+  deleteIntegration(key: string): Promise<void> {
+    return httpClient.delete<void>(ENDPOINTS.admin.settings.integrationDetail(key));
   },
 
   uploadBrandingLogo(file: File): Promise<UploadedLogoFile> {
@@ -99,6 +121,10 @@ export const settingsService = {
       ENDPOINTS.admin.settings.notificationTemplates.update(id),
       payload,
     );
+  },
+
+  deleteNotificationTemplate(id: string): Promise<void> {
+    return httpClient.delete<void>(ENDPOINTS.admin.settings.notificationTemplates.delete(id));
   },
 
   previewNotificationTemplate(

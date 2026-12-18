@@ -46,16 +46,39 @@ export interface PlatformIntegrationFlags {
   [key: string]: boolean | undefined;
 }
 
+export interface PlatformPricingSettings {
+  standard_fee?: string | number | null;
+  standard_fee_kobo?: number | null;
+  [key: string]: unknown;
+}
+
+export interface StandardFeeResponse {
+  fee?: string | number | null;
+  fee_kobo?: number | null;
+  amount?: string | number | null;
+  standard_fee?: string | number | null;
+  [key: string]: unknown;
+}
+
+export interface UpdateStandardFeePayload {
+  fee: string;
+}
+
 export interface PlatformSettingsResponse {
   profile?: PlatformProfileSettings;
+  pricing?: PlatformPricingSettings;
   branding?: PlatformBrandingSettings;
   features?: PlatformFeatureFlags;
   integrations?: PlatformIntegrationFlags;
+  standard_fee?: string | number | null;
   [key: string]: unknown;
 }
 
 export interface UpdatePlatformSettingsPayload {
   profile?: Partial<PlatformProfileSettings>;
+  pricing?: {
+    standard_fee?: string;
+  };
   branding?: {
     primary_color?: string;
     secondary_color?: string;
@@ -70,12 +93,17 @@ export interface AdminIntegrationItem {
   id?: string;
   name?: string;
   label?: string;
+  category?: string | null;
   description?: string | null;
+  public_key?: string | null;
+  api_key?: string | null;
+  webhook_url?: string | null;
   enabled?: boolean;
   connected?: boolean;
   configured?: boolean;
   is_enabled?: boolean;
   is_connected?: boolean;
+  is_custom?: boolean;
   status?: string | null;
   [key: string]: unknown;
 }
@@ -86,12 +114,22 @@ export type IntegrationsStatusResponse =
 
 export interface CreateIntegrationPayload {
   name: string;
-  key: string;
+  key?: string;
   category?: string;
   description?: string;
-  api_key?: string;
+  public_key?: string;
   secret_key?: string;
   webhook_url?: string;
+  enabled?: boolean;
+}
+
+export interface UpdateIntegrationPayload {
+  name?: string;
+  category?: string;
+  description?: string | null;
+  public_key?: string | null;
+  secret_key?: string;
+  webhook_url?: string | null;
   enabled?: boolean;
 }
 

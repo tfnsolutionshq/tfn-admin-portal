@@ -11,6 +11,7 @@ import type {
 import { ApiError } from '@/core/api/types';
 import {
   useCreateNotificationTemplateMutation,
+  useDeleteNotificationTemplateMutation,
   useNotificationChannelsQuery,
   useNotificationDeliveriesQuery,
   useNotificationTemplateDetailQuery,
@@ -229,27 +230,21 @@ function CreateTemplateModal() {
 
     try {
       await createMut.mutateAsync({
-        key: slugifyTemplateKey(key),
-        label: label.trim(),
         name: label.trim(),
-        description: description.trim() || undefined,
+        key: slugifyTemplateKey(key),
         subject: subject.trim(),
         body: body.trim(),
+        description: description.trim() || undefined,
         automatic_enabled: autoEnabled,
       });
       closeOverlays();
       toast(`Template "${label.trim()}" created.`);
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.status === 404 || err.status === 405) {
-          setFormErr(
-            'Creating message templates via API is not enabled on the backend yet (POST /admin/notification-templates).',
-          );
-          return;
-        }
         const errs: Record<string, string> = {};
         for (const [k, msgs] of Object.entries(err.errors || {})) {
-          if (msgs[0]) errs[k] = msgs[0];
+          const cleanKey = k === 'name' ? 'label' : k;
+          if (msgs[0]) errs[cleanKey] = msgs[0];
         }
         setFieldErrs(errs);
         setFormErr(err.message);
@@ -378,6 +373,59 @@ function CreateTemplateModal() {
   );
 }
 
+/* ===== Delete Template Modal ===== */
+
+function DeleteTemplateModal({ template }: { template: AdminNotificationTemplate }) {
+  const { closeOverlays } = useOverlay();
+  const { toast } = useToast();
+  const deleteMut = useDeleteNotificationTemplateMutation();
+  const [err, setErr] = useState('');
+
+  const handleDelete = async () => {
+    setErr('');
+    try {
+      await deleteMut.mutateAsync(template.id);
+      closeOverlays();
+      toast(`Deleted template "${templateDisplayName(template)}".`);
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : 'Unable to delete template.');
+    }
+  };
+
+  return (
+    <>
+      <p style={{ marginBottom: 12 }}>
+        Are you sure you want to delete <b>{templateDisplayName(template)}</b> (
+        <code>{template.key}</code>)? This cannot be undone.
+      </p>
+      {err && (
+        <div className="callout bad" style={{ marginBottom: 12 }}>
+          <Ic name="circle-alert" />
+          <span>{err}</span>
+        </div>
+      )}
+      <div className="mf">
+        <button
+          type="button"
+          className="btn btn-line"
+          disabled={deleteMut.isPending}
+          onClick={closeOverlays}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="btn btn-brand"
+          disabled={deleteMut.isPending}
+          onClick={handleDelete}
+        >
+          {deleteMut.isPending ? 'Deleting…' : 'Delete template'}
+        </button>
+      </div>
+    </>
+  );
+}
+
 /* ===== Edit Template Modal (with Live Server Preview) ===== */
 
 function EditTemplateModal({ templateId }: { templateId: string }) {
@@ -436,7 +484,7 @@ function EditTemplateModal({ templateId }: { templateId: string }) {
     (Array.isArray(tpl.available_placeholders) && tpl.available_placeholders) ||
     [];
   const supportsAutomatic =
-    typeof tpl.automatic_enabled === 'boolean' || Boolean(tpl.is_scheduled);
+    typeof tpl.is_scheduled === 'boolean' ? tpl.is_scheduled : true;
 
   const handlePreview = async () => {
     setFormErr('');
@@ -463,12 +511,14 @@ function EditTemplateModal({ templateId }: { templateId: string }) {
     }
 
     try {
+      const autoChanged =
+        supportsAutomatic && autoEnabled !== Boolean(tpl.automatic_enabled);
       await updateMut.mutateAsync({
         id: tpl.id,
         payload: {
           subject: subject.trim(),
           body: body.trim(),
-          ...(supportsAutomatic ? { automatic_enabled: autoEnabled } : {}),
+          ...(autoChanged ? { automatic_enabled: autoEnabled } : {}),
         },
       });
       closeOverlays();
@@ -989,19 +1039,36 @@ export function SettingsNotificationsTab() {
                       header: '',
                       className: 'ra',
                       render: (t) => (
-                        <button
-                          type="button"
-                          className="btn btn-line btn-sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openModal(`Edit template: ${templateDisplayName(t)}`, () => (
-                              <EditTemplateModal templateId={t.id} />
-                            ));
-                          }}
+                        <div
+                          className="row"
+                          style={{ justifyContent: 'flex-end', gap: 6 }}
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          <Ic name="pencil" />
-                          Edit
-                        </button>
+                          <button
+                            type="button"
+                            className="btn btn-line btn-sm"
+                            onClick={() =>
+                              openModal(`Edit template: ${templateDisplayName(t)}`, () => (
+                                <EditTemplateModal templateId={t.id} />
+                              ))
+                            }
+                          >
+                            <Ic name="pencil" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-line btn-sm"
+                            title={`Delete ${templateDisplayName(t)}`}
+                            onClick={() =>
+                              openModal(`Delete template`, () => (
+                                <DeleteTemplateModal template={t} />
+                              ))
+                            }
+                          >
+                            <Ic name="trash-2" />
+                          </button>
+                        </div>
                       ),
                     },
                   ]}

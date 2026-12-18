@@ -283,11 +283,14 @@ export const ENDPOINTS = {
     },
     settings: {
       platform: '/admin/settings',
+      standardFee: '/admin/standard-fee',
       integrations: '/admin/integrations',
+      integrationDetail: (key: string) => `/admin/integrations/${encodeURIComponent(key)}`,
       notificationTemplates: {
         list: '/admin/notification-templates',
         detail: (id: string) => `/admin/notification-templates/${encodeURIComponent(id)}`,
         update: (id: string) => `/admin/notification-templates/${encodeURIComponent(id)}`,
+        delete: (id: string) => `/admin/notification-templates/${encodeURIComponent(id)}`,
         preview: (id: string) => `/admin/notification-templates/${encodeURIComponent(id)}/preview`,
       },
       notificationChannels: '/admin/notification-channels',

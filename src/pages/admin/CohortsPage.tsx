@@ -267,9 +267,11 @@ function facilitatorNamesOf(c: CohortItem): string {
 export function CohortFormModal({
   cohort,
   defaultProg,
+  defaultProgName,
 }: {
   cohort?: CohortItem;
   defaultProg?: string;
+  defaultProgName?: string;
 }) {
   const isEdit = Boolean(cohort);
   const { closeOverlays } = useOverlay();
@@ -372,9 +374,19 @@ export function CohortFormModal({
         l: programmeNameOf(cohort),
         r: undefined,
       });
+    } else if (
+      defaultProg &&
+      defaultProgName &&
+      !opts.some((o) => o.v === defaultProg)
+    ) {
+      opts.unshift({
+        v: defaultProg,
+        l: defaultProgName,
+        r: 'Draft',
+      });
     }
     return opts;
-  }, [progsQ.data, cohort, programmeId]);
+  }, [progsQ.data, cohort, programmeId, defaultProg, defaultProgName]);
 
   const toggleDay = (code: WeekdayCode) => {
     setWeeklyDays((prev) =>

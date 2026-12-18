@@ -1698,6 +1698,8 @@ export function ProgrammeEditorPage() {
                         options={catalogCertOptions}
                         onChange={setPickedCatalogCert}
                         placeholder="Choose a certification"
+                        searchable
+                        searchPlaceholder="Search certifications…"
                       />
                     </div>
                     <button

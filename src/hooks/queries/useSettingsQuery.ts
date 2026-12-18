@@ -6,10 +6,12 @@ import type {
   NotificationDeliveriesListParams,
   NotificationTemplatesListParams,
   PreviewNotificationTemplatePayload,
+  UpdateIntegrationPayload,
   UpdateNotificationChannelsPayload,
   UpdateNotificationTemplatePayload,
   UpdatePlatformSettingsPayload,
   UpdateRoleMatrixPayload,
+  UpdateStandardFeePayload,
 } from '@/core/api/settings.types';
 import { queryKeys } from '@/core/query/queryKeys';
 import { settingsService } from '@/services/settings.service';
@@ -34,6 +36,25 @@ export function useUpdatePlatformSettingsMutation() {
   });
 }
 
+export function useStandardFeeQuery(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.admin.settings.standardFee(),
+    queryFn: () => settingsService.getStandardFee(),
+    enabled,
+  });
+}
+
+export function useUpdateStandardFeeMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: UpdateStandardFeePayload) => settingsService.updateStandardFee(payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.admin.settings.standardFee() });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.settings.platform() });
+    },
+  });
+}
+
 export function useIntegrationsStatusQuery(enabled = true) {
   return useQuery({
     queryKey: queryKeys.admin.settings.integrations(),
@@ -46,6 +67,29 @@ export function useCreateIntegrationMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreateIntegrationPayload) => settingsService.createIntegration(payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.admin.settings.integrations() });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.settings.platform() });
+    },
+  });
+}
+
+export function useUpdateIntegrationMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, payload }: { key: string; payload: UpdateIntegrationPayload }) =>
+      settingsService.updateIntegration(key, payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.admin.settings.integrations() });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.settings.platform() });
+    },
+  });
+}
+
+export function useDeleteIntegrationMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) => settingsService.deleteIntegration(key),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.settings.integrations() });
       qc.invalidateQueries({ queryKey: queryKeys.admin.settings.platform() });
@@ -122,6 +166,17 @@ export function useUpdateNotificationTemplateMutation() {
       qc.invalidateQueries({
         queryKey: queryKeys.admin.settings.notificationTemplates.detail(vars.id),
       });
+    },
+  });
+}
+
+export function useDeleteNotificationTemplateMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => settingsService.deleteNotificationTemplate(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.admin.settings.notificationTemplates.all });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.settings.notificationChannels() });
     },
   });
 }

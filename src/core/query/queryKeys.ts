@@ -202,6 +202,7 @@ export const queryKeys = {
     settings: {
       all: ['admin', 'settings'] as const,
       platform: () => ['admin', 'settings', 'platform'] as const,
+      standardFee: () => ['admin', 'settings', 'standard-fee'] as const,
       integrations: () => ['admin', 'settings', 'integrations'] as const,
       notificationTemplates: {
         all: ['admin', 'settings', 'notification-templates'] as const,

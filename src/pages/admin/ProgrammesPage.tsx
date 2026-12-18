@@ -17,6 +17,7 @@ import { Loader } from '@/shared/components/ui/Loader';
 import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { Pill } from '@/shared/components/ui/StatusPill';
 import { ChipsBar, TabsBar } from '@/shared/components/ui/TabsBar';
+import { CohortFormModal } from './CohortsPage';
 import { CertificationsTab, ProgrammeCategoriesTab } from './ProgrammeCatalogTabs';
 import {
   ConfirmDeleteProgrammeModal,
@@ -32,8 +33,45 @@ export { ProgrammeEditorPage };
 
 /* ===== Create Programme Modal ===== */
 
+function PromptCreateCohortModal({
+  programmeId,
+  programmeName,
+}: {
+  programmeId: string;
+  programmeName: string;
+}) {
+  const { openModal, closeOverlays } = useOverlay();
+
+  return (
+    <>
+      <p style={{ marginBottom: 14 }}>
+        <b>{programmeName}</b> has been created as a draft. Would you like to create its first
+        cohort now (dates, capacity, schedule, and lead facilitator), or continue setting up the
+        programme details and curriculum first?
+      </p>
+      <div className="mf">
+        <button type="button" className="btn btn-line" onClick={closeOverlays}>
+          Continue editing programme
+        </button>
+        <button
+          type="button"
+          className="btn btn-brand"
+          onClick={() =>
+            openModal(`Create cohort — ${programmeName}`, () => (
+              <CohortFormModal defaultProg={programmeId} defaultProgName={programmeName} />
+            ))
+          }
+        >
+          <Ic name="plus" />
+          Create cohort now
+        </button>
+      </div>
+    </>
+  );
+}
+
 function CreateProgrammeModal() {
-  const { closeOverlays } = useOverlay();
+  const { openModal, closeOverlays } = useOverlay();
   const { toast } = useToast();
   const navigate = useNavigate();
 
@@ -105,10 +143,14 @@ function CreateProgrammeModal() {
 
     try {
       const created = await createMut.mutateAsync(payload);
-      closeOverlays();
       toast(`"${payload.name}" created as draft`);
       if (created?.id) {
         navigate(`/admin/programmes/${created.id}`);
+        openModal('Create a cohort for this programme?', () => (
+          <PromptCreateCohortModal programmeId={created.id} programmeName={payload.name} />
+        ));
+      } else {
+        closeOverlays();
       }
     } catch (err) {
       if (err instanceof ApiError) {

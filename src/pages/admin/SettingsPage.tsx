@@ -14,10 +14,14 @@ import { ApiError } from '@/core/api/types';
 import { CURRENCIES, TIMEZONES } from '@/data/constants';
 import {
   useCreateIntegrationMutation,
+  useDeleteIntegrationMutation,
   useIntegrationsStatusQuery,
   useMediaFileQuery,
   usePlatformSettingsQuery,
+  useStandardFeeQuery,
+  useUpdateIntegrationMutation,
   useUpdatePlatformSettingsMutation,
+  useUpdateStandardFeeMutation,
   useUploadBrandingLogoMutation,
 } from '@/hooks/queries';
 import { SettingsNotificationsTab } from '@/pages/admin/SettingsNotificationsTab';
@@ -65,6 +69,26 @@ const INTEGRATION_META: Record<string, { label: string; description: string }> =
   },
 };
 
+function formatFeeAsTyped(raw: string): string {
+  const cleaned = raw.replace(/[^0-9.]/g, '');
+  if (!cleaned) return '';
+  const [intPart, decPart] = cleaned.split('.');
+  const strippedInt = (intPart || '0').replace(/^0+(?=\d)/, '');
+  const formattedInt = strippedInt.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  if (decPart !== undefined) {
+    return `${formattedInt}.${decPart.slice(0, 2)}`;
+  }
+  return formattedInt;
+}
+
+function formatInitialFee(raw: unknown): string {
+  if (raw === null || raw === undefined || raw === '') return '';
+  const num = Number(String(raw).replace(/,/g, ''));
+  if (Number.isNaN(num) || num < 0) return '';
+  const hasCents = Math.round(num * 100) % 100 !== 0;
+  return formatFeeAsTyped(hasCents ? num.toFixed(2) : String(Math.round(num)));
+}
+
 function resolveMediaUrl(raw: string | null | undefined): string {
   if (!raw || !raw.trim()) return '';
   const s = raw.trim();
@@ -89,12 +113,18 @@ function brandingLogoUrl(branding: PlatformBrandingSettings | undefined): string
   return resolveMediaUrl(raw);
 }
 
+const BUILTIN_INTEGRATION_KEYS = new Set(['paystack', 'flutterwave', 'zoom', 'whatsapp', 'smtp']);
+
 interface NormalizedIntegration {
   key: string;
   label: string;
+  category?: string;
   description: string;
+  publicKey?: string;
+  webhookUrl?: string;
   enabled: boolean;
   configured?: boolean;
+  isBuiltin: boolean;
 }
 
 function normalizeIntegrations(
@@ -105,9 +135,10 @@ function normalizeIntegrations(
 
   if (Array.isArray(data)) {
     for (const item of data) {
-      const key = String(item.key || item.id || item.name || '').toLowerCase();
+      const key = String(item.key || item.id || item.name || '').trim();
       if (!key) continue;
-      const meta = INTEGRATION_META[key];
+      const lower = key.toLowerCase();
+      const meta = INTEGRATION_META[lower];
       const enabled =
         typeof item.enabled === 'boolean'
           ? item.enabled
@@ -121,9 +152,16 @@ function normalizeIntegrations(
       result.push({
         key,
         label: item.label || item.name || meta?.label || key.toUpperCase(),
+        category: typeof item.category === 'string' ? item.category : undefined,
         description: item.description || meta?.description || '',
+        publicKey:
+          (typeof item.public_key === 'string' && item.public_key) ||
+          (typeof item.api_key === 'string' && item.api_key) ||
+          undefined,
+        webhookUrl: typeof item.webhook_url === 'string' ? item.webhook_url : undefined,
         enabled,
         configured: typeof item.configured === 'boolean' ? item.configured : undefined,
+        isBuiltin: item.is_custom === true ? false : BUILTIN_INTEGRATION_KEYS.has(lower),
       });
     }
     return result;
@@ -142,14 +180,15 @@ function normalizeIntegrations(
     }
 
     for (const [rawKey, val] of Object.entries(rec)) {
-      const key = rawKey.toLowerCase();
-      const meta = INTEGRATION_META[key];
+      const lower = rawKey.toLowerCase();
+      const meta = INTEGRATION_META[lower];
       if (typeof val === 'boolean') {
         result.push({
-          key,
+          key: rawKey,
           label: meta?.label || rawKey.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()),
           description: meta?.description || '',
           enabled: val,
+          isBuiltin: BUILTIN_INTEGRATION_KEYS.has(lower),
         });
       } else if (val && typeof val === 'object') {
         const obj = val as Record<string, unknown>;
@@ -164,16 +203,23 @@ function normalizeIntegrations(
             ? obj.is_connected
             : String(obj.status || '').toLowerCase() === 'connected';
         result.push({
-          key,
+          key: (typeof obj.key === 'string' && obj.key) || rawKey,
           label:
             (typeof obj.label === 'string' && obj.label) ||
             (typeof obj.name === 'string' && obj.name) ||
             meta?.label ||
             rawKey.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()),
+          category: typeof obj.category === 'string' ? obj.category : undefined,
           description:
             (typeof obj.description === 'string' && obj.description) || meta?.description || '',
+          publicKey:
+            (typeof obj.public_key === 'string' && obj.public_key) ||
+            (typeof obj.api_key === 'string' && obj.api_key) ||
+            undefined,
+          webhookUrl: typeof obj.webhook_url === 'string' ? obj.webhook_url : undefined,
           enabled,
           configured: typeof obj.configured === 'boolean' ? obj.configured : undefined,
+          isBuiltin: obj.is_custom === true ? false : BUILTIN_INTEGRATION_KEYS.has(lower),
         });
       }
     }
@@ -182,12 +228,14 @@ function normalizeIntegrations(
 
   if (fallbackFlags) {
     for (const [k, v] of Object.entries(fallbackFlags)) {
-      const meta = INTEGRATION_META[k];
+      const lower = k.toLowerCase();
+      const meta = INTEGRATION_META[lower];
       result.push({
         key: k,
         label: meta?.label || k,
         description: meta?.description || '',
         enabled: Boolean(v),
+        isBuiltin: BUILTIN_INTEGRATION_KEYS.has(lower),
       });
     }
   }
@@ -198,7 +246,7 @@ function normalizeIntegrations(
 /* ===== Add Integration Modal ===== */
 
 const INTEGRATION_CATEGORIES = [
-  { v: 'payments', l: 'Payments' },
+  { v: 'payment', l: 'Payment' },
   { v: 'email', l: 'Email / SMTP' },
   { v: 'messaging', l: 'Messaging (WhatsApp / SMS)' },
   { v: 'video', l: 'Video conferencing' },
@@ -214,15 +262,27 @@ function slugifyIntegrationKey(val: string): string {
     .replace(/[\s-]+/g, '_');
 }
 
-function AddIntegrationModal() {
+function AddIntegrationModal({ existingCategories = [] }: { existingCategories?: string[] }) {
   const { closeOverlays } = useOverlay();
   const { toast } = useToast();
   const createMut = useCreateIntegrationMutation();
 
+  const catOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of INTEGRATION_CATEGORIES) map.set(c.v, c.l);
+    for (const raw of existingCategories) {
+      const k = raw.trim();
+      if (k && !map.has(k)) {
+        map.set(k, k.replace(/[_-]+/g, ' ').replace(/^\w/, (ch) => ch.toUpperCase()));
+      }
+    }
+    return Array.from(map.entries()).map(([v, l]) => ({ v, l }));
+  }, [existingCategories]);
+
   const [name, setName] = useState('');
   const [key, setKey] = useState('');
   const [keyTouched, setKeyTouched] = useState(false);
-  const [category, setCategory] = useState('payments');
+  const [category, setCategory] = useState(() => catOptions[0]?.v || 'payment');
   const [description, setDescription] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [secretKey, setSecretKey] = useState('');
@@ -248,7 +308,7 @@ function AddIntegrationModal() {
         key: slugifyIntegrationKey(key),
         category,
         description: description.trim() || undefined,
-        api_key: apiKey.trim() || undefined,
+        public_key: apiKey.trim() || undefined,
         secret_key: secretKey.trim() || undefined,
         webhook_url: webhookUrl.trim() || undefined,
         enabled,
@@ -320,9 +380,13 @@ function AddIntegrationModal() {
           <label>Category</label>
           <CustomDropdown
             value={category}
-            options={INTEGRATION_CATEGORIES}
-            onChange={setCategory}
+            options={catOptions}
+            onChange={(v) => {
+              setCategory(v);
+              setFieldErrs((prev) => ({ ...prev, category: '' }));
+            }}
           />
+          {fieldErrs.category && <span className="emsg">{fieldErrs.category}</span>}
         </div>
 
         <div className="fld">
@@ -344,6 +408,7 @@ function AddIntegrationModal() {
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
           />
+          {fieldErrs.public_key && <span className="emsg">{fieldErrs.public_key}</span>}
           {fieldErrs.api_key && <span className="emsg">{fieldErrs.api_key}</span>}
         </div>
 
@@ -407,6 +472,236 @@ function AddIntegrationModal() {
   );
 }
 
+/* ===== Edit Integration Modal ===== */
+
+function EditIntegrationModal({ item }: { item: NormalizedIntegration }) {
+  const { closeOverlays } = useOverlay();
+  const { toast } = useToast();
+  const updateIntegrationMut = useUpdateIntegrationMutation();
+
+  const [name, setName] = useState(item.label || '');
+  const [category, setCategory] = useState(item.category || 'other');
+  const [description, setDescription] = useState(item.description || '');
+  const [publicKey, setPublicKey] = useState(item.publicKey || '');
+  const [secretKey, setSecretKey] = useState('');
+  const [webhookUrl, setWebhookUrl] = useState(item.webhookUrl || '');
+  const [enabled, setEnabled] = useState(item.enabled);
+  const [fieldErrs, setFieldErrs] = useState<Record<string, string>>({});
+  const [formErr, setFormErr] = useState('');
+
+  const catOptions = useMemo(() => {
+    if (category && !INTEGRATION_CATEGORIES.some((c) => c.v === category)) {
+      return [{ v: category, l: category }, ...INTEGRATION_CATEGORIES];
+    }
+    return INTEGRATION_CATEGORIES;
+  }, [category]);
+
+  const handleSave = async () => {
+    setFieldErrs({});
+    setFormErr('');
+    if (!name.trim()) {
+      setFieldErrs({ name: 'Enter an integration name.' });
+      return;
+    }
+
+    try {
+      await updateIntegrationMut.mutateAsync({
+        key: item.key,
+        payload: {
+          name: name.trim(),
+          category,
+          description: description.trim() || null,
+          ...(publicKey.trim() ? { public_key: publicKey.trim() } : {}),
+          ...(secretKey.trim() ? { secret_key: secretKey.trim() } : {}),
+          webhook_url: webhookUrl.trim() || null,
+          enabled,
+        },
+      });
+      closeOverlays();
+      toast(`Integration "${name.trim()}" updated.`);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const errs: Record<string, string> = {};
+        for (const [k, msgs] of Object.entries(err.errors || {})) {
+          if (msgs[0]) errs[k] = msgs[0];
+        }
+        setFieldErrs(errs);
+        setFormErr(err.message);
+      } else {
+        setFormErr('Unable to update integration.');
+      }
+    }
+  };
+
+  return (
+    <>
+      {formErr && (
+        <div className="callout bad" style={{ marginBottom: 12 }}>
+          <Ic name="circle-alert" />
+          <span>{formErr}</span>
+        </div>
+      )}
+
+      <div className="fgrid">
+        <div className="fld">
+          <label>Provider / name</label>
+          <input
+            className="inp"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setFieldErrs((prev) => ({ ...prev, name: '' }));
+            }}
+          />
+          {fieldErrs.name && <span className="emsg">{fieldErrs.name}</span>}
+        </div>
+
+        <div className="fld">
+          <label>Key</label>
+          <input className="inp" value={item.key} disabled />
+        </div>
+
+        <div className="fld">
+          <label>Category</label>
+          <CustomDropdown value={category} options={catOptions} onChange={setCategory} />
+          {fieldErrs.category && <span className="emsg">{fieldErrs.category}</span>}
+        </div>
+
+        <div className="fld">
+          <label>Webhook URL (optional)</label>
+          <input
+            className="inp"
+            placeholder="https://..."
+            value={webhookUrl}
+            onChange={(e) => setWebhookUrl(e.target.value)}
+          />
+          {fieldErrs.webhook_url && <span className="emsg">{fieldErrs.webhook_url}</span>}
+        </div>
+
+        <div className="fld">
+          <label>Public / API key (optional)</label>
+          <input
+            className="inp"
+            placeholder="Leave blank to keep existing key"
+            value={publicKey}
+            onChange={(e) => setPublicKey(e.target.value)}
+          />
+          {fieldErrs.public_key && <span className="emsg">{fieldErrs.public_key}</span>}
+        </div>
+
+        <div className="fld">
+          <label>New secret key / token (optional)</label>
+          <input
+            type="password"
+            className="inp"
+            placeholder="Leave blank to keep existing secret"
+            value={secretKey}
+            onChange={(e) => setSecretKey(e.target.value)}
+          />
+          {fieldErrs.secret_key && <span className="emsg">{fieldErrs.secret_key}</span>}
+        </div>
+
+        <div className="fld" style={{ gridColumn: '1 / -1' }}>
+          <label>Description (optional)</label>
+          <textarea
+            className="inp"
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+          {fieldErrs.description && <span className="emsg">{fieldErrs.description}</span>}
+        </div>
+      </div>
+
+      <label
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          marginTop: 10,
+          fontSize: 13,
+          cursor: 'pointer',
+        }}
+      >
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        <span>Connected / enabled</span>
+      </label>
+
+      <div className="mf">
+        <button
+          type="button"
+          className="btn btn-line"
+          disabled={updateIntegrationMut.isPending}
+          onClick={closeOverlays}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="btn btn-brand"
+          disabled={updateIntegrationMut.isPending}
+          onClick={handleSave}
+        >
+          {updateIntegrationMut.isPending ? 'Saving…' : 'Save changes'}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/* ===== Delete Integration Modal ===== */
+
+function DeleteIntegrationModal({ item }: { item: NormalizedIntegration }) {
+  const { closeOverlays } = useOverlay();
+  const { toast } = useToast();
+  const deleteMut = useDeleteIntegrationMutation();
+  const [err, setErr] = useState('');
+
+  const handleDelete = async () => {
+    setErr('');
+    try {
+      await deleteMut.mutateAsync(item.key);
+      closeOverlays();
+      toast(`Removed integration "${item.label}".`);
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : 'Unable to remove integration.');
+    }
+  };
+
+  return (
+    <>
+      <p style={{ marginBottom: 12 }}>
+        Are you sure you want to remove <b>{item.label}</b> (<code>{item.key}</code>)? This cannot
+        be undone.
+      </p>
+      {err && (
+        <div className="callout bad" style={{ marginBottom: 12 }}>
+          <Ic name="circle-alert" />
+          <span>{err}</span>
+        </div>
+      )}
+      <div className="mf">
+        <button
+          type="button"
+          className="btn btn-line"
+          disabled={deleteMut.isPending}
+          onClick={closeOverlays}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="btn btn-brand"
+          disabled={deleteMut.isPending}
+          onClick={handleDelete}
+        >
+          {deleteMut.isPending ? 'Removing…' : 'Remove integration'}
+        </button>
+      </div>
+    </>
+  );
+}
+
 /* ===== Main Settings Page ===== */
 
 export function SettingsPage() {
@@ -451,9 +746,12 @@ export function SettingsPage() {
   const settingsQ = usePlatformSettingsQuery(
     canSettings && (tab === 'academy' || tab === 'branding' || tab === 'integrations'),
   );
+  const standardFeeQ = useStandardFeeQuery(canSettings && tab === 'academy');
   const integrationsQ = useIntegrationsStatusQuery(canSettings && tab === 'integrations');
 
   const updateMut = useUpdatePlatformSettingsMutation();
+  const updateStandardFeeMut = useUpdateStandardFeeMutation();
+  const updateIntegrationMut = useUpdateIntegrationMutation();
   const uploadLogoMut = useUploadBrandingLogoMutation();
 
   // Academy profile form state
@@ -464,6 +762,12 @@ export function SettingsPage() {
   const [profileHydrated, setProfileHydrated] = useState(false);
   const [profileErrs, setProfileErrs] = useState<Record<string, string>>({});
   const [profileFormErr, setProfileFormErr] = useState('');
+
+  // Standard course fee form state
+  const [standardFee, setStandardFee] = useState('');
+  const [feeHydrated, setFeeHydrated] = useState(false);
+  const [feeFieldErr, setFeeFieldErr] = useState('');
+  const [feeFormErr, setFeeFormErr] = useState('');
 
   // Branding state
   const [primaryColor, setPrimaryColor] = useState(brand || DEFAULT_PRIMARY);
@@ -492,6 +796,18 @@ export function SettingsPage() {
       setProfileHydrated(true);
     }
   }, [settingsQ.data, profileHydrated, brand, accent]);
+
+  useEffect(() => {
+    const f = standardFeeQ.data;
+    if (!f || feeHydrated) return;
+    const rawFee =
+      f.fee ??
+      f.standard_fee ??
+      f.amount ??
+      (typeof f.fee_kobo === 'number' ? f.fee_kobo / 100 : undefined);
+    setStandardFee(formatInitialFee(rawFee));
+    setFeeHydrated(true);
+  }, [standardFeeQ.data, feeHydrated]);
 
   useEffect(() => {
     const resolved =
@@ -542,6 +858,37 @@ export function SettingsPage() {
         setProfileFormErr(err.message);
       } else {
         setProfileFormErr('Unable to save academy profile settings.');
+      }
+    }
+  };
+
+  const handleSaveStandardFee = async () => {
+    setFeeFieldErr('');
+    setFeeFormErr('');
+    const cleaned = standardFee.replace(/,/g, '').trim();
+    if (!cleaned) {
+      setFeeFieldErr('Enter a standard course fee.');
+      return;
+    }
+    const num = Number(cleaned);
+    if (Number.isNaN(num) || num < 0) {
+      setFeeFieldErr('Enter a valid fee amount.');
+      return;
+    }
+
+    try {
+      const hasCents = Math.round(num * 100) % 100 !== 0;
+      await updateStandardFeeMut.mutateAsync({
+        fee: hasCents ? num.toFixed(2) : String(Math.round(num)),
+      });
+      toast('Standard course fee saved.');
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const feeErr = err.errors?.fee?.[0];
+        if (feeErr) setFeeFieldErr(feeErr);
+        setFeeFormErr(err.message || 'Unable to save standard course fee.');
+      } else {
+        setFeeFormErr('Unable to save standard course fee.');
       }
     }
   };
@@ -648,10 +995,25 @@ export function SettingsPage() {
     const next = !item.enabled;
     setBusyIntegration(item.key);
     try {
-      await updateMut.mutateAsync({
-        integrations: { [item.key]: next },
-      });
-      toast(`${item.label} ${next ? 'enabled' : 'disabled'}.`);
+      try {
+        await updateIntegrationMut.mutateAsync({
+          key: item.key,
+          payload: { enabled: next },
+        });
+      } catch (patchErr) {
+        if (
+          item.isBuiltin &&
+          patchErr instanceof ApiError &&
+          [404, 405, 422].includes(patchErr.status)
+        ) {
+          await updateMut.mutateAsync({
+            integrations: { [item.key.toLowerCase()]: next },
+          });
+        } else {
+          throw patchErr;
+        }
+      }
+      toast(`${item.label} ${next ? 'connected' : 'disconnected'}.`);
     } catch (err) {
       toast(
         err instanceof ApiError ? err.message : `Unable to update ${item.label}.`,
@@ -714,68 +1076,135 @@ export function SettingsPage() {
             </div>
           ) : (
             <div className="cols c2">
-              <Card
-                title="Academy profile"
-                right={
-                  <button
-                    type="button"
-                    className="btn btn-brand btn-sm"
-                    disabled={updateMut.isPending}
-                    onClick={handleSaveProfile}
-                  >
-                    {updateMut.isPending ? 'Saving…' : 'Save'}
-                  </button>
-                }
-              >
-                {profileFormErr && (
-                  <div className="callout bad" style={{ marginBottom: 12 }}>
-                    <Ic name="circle-alert" />
-                    <span>{profileFormErr}</span>
+              <div>
+                <Card
+                  title="Academy profile"
+                  right={
+                    <button
+                      type="button"
+                      className="btn btn-brand btn-sm"
+                      disabled={updateMut.isPending}
+                      onClick={handleSaveProfile}
+                    >
+                      {updateMut.isPending ? 'Saving…' : 'Save'}
+                    </button>
+                  }
+                >
+                  {profileFormErr && (
+                    <div className="callout bad" style={{ marginBottom: 12 }}>
+                      <Ic name="circle-alert" />
+                      <span>{profileFormErr}</span>
+                    </div>
+                  )}
+                  <div className="fgrid">
+                    <div className="fld">
+                      <label>Academy name</label>
+                      <input
+                        className="inp"
+                        value={name}
+                        onChange={(e) => {
+                          setName(e.target.value);
+                          setProfileErrs((prev) => ({ ...prev, name: '' }));
+                        }}
+                      />
+                      {profileErrs.name && <span className="emsg">{profileErrs.name}</span>}
+                    </div>
+                    <div className="fld">
+                      <label>Custom domain</label>
+                      <input
+                        className="inp"
+                        placeholder="e.g. academy.tfnsolutions.us"
+                        value={domain}
+                        onChange={(e) => setDomain(e.target.value)}
+                      />
+                      {profileErrs.domain && <span className="emsg">{profileErrs.domain}</span>}
+                    </div>
+                    <div className="fld">
+                      <label>Currency</label>
+                      <CustomDropdown
+                        value={currency}
+                        options={currencyOptions}
+                        onChange={setCurrency}
+                      />
+                      {profileErrs.currency && <span className="emsg">{profileErrs.currency}</span>}
+                    </div>
+                    <div className="fld">
+                      <label>Time zone</label>
+                      <CustomDropdown
+                        value={timezone}
+                        options={timezoneOptions}
+                        onChange={setTimezone}
+                      />
+                      {profileErrs.timezone && <span className="emsg">{profileErrs.timezone}</span>}
+                    </div>
                   </div>
-                )}
-                <div className="fgrid">
-                  <div className="fld">
-                    <label>Academy name</label>
-                    <input
-                      className="inp"
-                      value={name}
-                      onChange={(e) => {
-                        setName(e.target.value);
-                        setProfileErrs((prev) => ({ ...prev, name: '' }));
-                      }}
-                    />
-                    {profileErrs.name && <span className="emsg">{profileErrs.name}</span>}
-                  </div>
-                  <div className="fld">
-                    <label>Custom domain</label>
-                    <input
-                      className="inp"
-                      placeholder="e.g. academy.tfnsolutions.us"
-                      value={domain}
-                      onChange={(e) => setDomain(e.target.value)}
-                    />
-                    {profileErrs.domain && <span className="emsg">{profileErrs.domain}</span>}
-                  </div>
-                  <div className="fld">
-                    <label>Currency</label>
-                    <CustomDropdown
-                      value={currency}
-                      options={currencyOptions}
-                      onChange={setCurrency}
-                    />
-                    {profileErrs.currency && <span className="emsg">{profileErrs.currency}</span>}
-                  </div>
-                  <div className="fld">
-                    <label>Time zone</label>
-                    <CustomDropdown
-                      value={timezone}
-                      options={timezoneOptions}
-                      onChange={setTimezone}
-                    />
-                    {profileErrs.timezone && <span className="emsg">{profileErrs.timezone}</span>}
-                  </div>
-                </div>
-              </Card>
+                </Card>
+
+                <Card
+                  title="Standard course fee"
+                  right={
+                    <button
+                      type="button"
+                      className="btn btn-brand btn-sm"
+                      disabled={updateStandardFeeMut.isPending || standardFeeQ.isLoading}
+                      onClick={handleSaveStandardFee}
+                    >
+                      {updateStandardFeeMut.isPending ? 'Saving…' : 'Save fee'}
+                    </button>
+                  }
+                >
+                  <p className="muted" style={{ marginBottom: 12 }}>
+                    Default tuition fee applied to programmes that do not have an individual price
+                    override.
+                  </p>
+                  {standardFeeQ.isLoading ? (
+                    <Loader size="sm" label="Loading standard fee…" />
+                  ) : standardFeeQ.isError ? (
+                    <div className="callout bad" style={{ marginBottom: 12 }}>
+                      <Ic name="circle-alert" />
+                      <span>
+                        {(standardFeeQ.error as Error)?.message || 'Unable to load standard fee.'}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-line btn-sm"
+                        style={{ marginLeft: 'auto' }}
+                        onClick={() => standardFeeQ.refetch()}
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {feeFormErr && (
+                        <div className="callout bad" style={{ marginBottom: 12 }}>
+                          <Ic name="circle-alert" />
+                          <span>{feeFormErr}</span>
+                        </div>
+                      )}
+                      <div className="fld">
+                        <label htmlFor="s-standard-fee">
+                          Standard fee ({currency || 'NGN'})
+                        </label>
+                        <input
+                          id="s-standard-fee"
+                          type="text"
+                          inputMode="decimal"
+                          className="inp"
+                          placeholder="e.g. 175,000"
+                          value={standardFee}
+                          onChange={(e) => {
+                            setStandardFee(formatFeeAsTyped(e.target.value));
+                            setFeeFieldErr('');
+                            setFeeFormErr('');
+                          }}
+                        />
+                        {feeFieldErr && <span className="emsg">{feeFieldErr}</span>}
+                      </div>
+                    </>
+                  )}
+                </Card>
+              </div>
 
               <Card title="Feature modules">
                 <p className="muted" style={{ marginBottom: 8 }}>
@@ -969,7 +1398,15 @@ export function SettingsPage() {
             <button
               type="button"
               className="btn btn-brand btn-sm"
-              onClick={() => openModal('Add integration', () => <AddIntegrationModal />)}
+              onClick={() =>
+                openModal('Add integration', () => (
+                  <AddIntegrationModal
+                    existingCategories={integrationsList
+                      .map((i) => i.category)
+                      .filter((c): c is string => Boolean(c))}
+                  />
+                ))
+              }
             >
               <Ic name="plus" />
               Add integration
@@ -1027,14 +1464,41 @@ export function SettingsPage() {
                         Credentials: <b>{item.configured ? 'Configured' : 'Not configured'}</b>
                       </p>
                     )}
-                    <button
-                      type="button"
-                      className={`btn ${item.enabled ? 'btn-line' : 'btn-brand'} btn-sm`}
-                      disabled={isBusy}
-                      onClick={() => handleToggleIntegration(item)}
-                    >
-                      {isBusy ? 'Updating…' : item.enabled ? 'Disconnect' : 'Connect'}
-                    </button>
+                    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className={`btn ${item.enabled ? 'btn-line' : 'btn-brand'} btn-sm`}
+                        disabled={isBusy}
+                        onClick={() => handleToggleIntegration(item)}
+                      >
+                        {isBusy ? 'Updating…' : item.enabled ? 'Disconnect' : 'Connect'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-line btn-sm"
+                        title={`Edit ${item.label}`}
+                        onClick={() =>
+                          openModal(`Edit ${item.label}`, () => (
+                            <EditIntegrationModal item={item} />
+                          ))
+                        }
+                      >
+                        <Ic name="pencil" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-line btn-sm"
+                        title={`Remove ${item.label}`}
+                        onClick={() =>
+                          openModal(`Remove ${item.label}`, () => (
+                            <DeleteIntegrationModal item={item} />
+                          ))
+                        }
+                      >
+                        <Ic name="trash-2" />
+                      </button>
+                    </div>
                   </section>
                 );
               })}

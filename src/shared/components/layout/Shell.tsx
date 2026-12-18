@@ -3,26 +3,39 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthContext';
 import { usePlatformData } from '@/app/providers/PlatformDataContext';
 import { useTheme } from '@/app/providers/ThemeContext';
-import { DEMO_USERS } from '@/data/constants';
+import { useToast } from '@/app/providers/ToastContext';
+import { formatRoleLabel, type AdminPermissionArea } from '@/core/api/auth.types';
 import {
-  getFac,
-  getStudent,
-  newReqs,
-  pendingPay,
-  queueOf,
-  stuMode,
-  toGradeCount,
-} from '@/data/selectors';
+  useAdminDashboardQuery,
+  useMarkAllNotificationsReadMutation,
+  useMarkNotificationReadMutation,
+  useMediaFileQuery,
+  useNotificationsQuery,
+  usePlatformSettingsQuery,
+} from '@/hooks/queries';
+import {
+  asArray,
+  asRecord,
+  iconForKind,
+  isNotificationRead,
+  notificationText,
+  pickNum,
+  pickStr,
+  safeDate,
+} from '@/pages/admin/generalHelpers';
+import { toGradeCount } from '@/data/selectors';
 import type { PortalRole } from '@/data/types';
 import { ago } from '@/shared/utils/format';
 import { Ic } from '../Icon';
 import { Av } from '../ui/Avatar';
+import { Loader } from '../ui/Loader';
 
 interface NavItem {
   k: string;
   l: string;
   ic: string;
   n?: number | string;
+  areas?: AdminPermissionArea | AdminPermissionArea[];
 }
 
 interface NavGroup {
@@ -46,13 +59,14 @@ export function Shell({
   children: React.ReactNode;
 }) {
   const { db } = usePlatformData();
-  const { ids, setActiveId } = useAuth();
+  const { user, ids, canAccess, logout, logoutAll } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { toast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [pop, setPop] = useState<'demo' | 'notif' | null>(null);
+  const [pop, setPop] = useState<'account' | 'notif' | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -81,59 +95,114 @@ export function Shell({
   }, []);
 
   const currentId = ids[role];
-  const me =
-    role === 'admin'
-      ? db.staff.find((u) => u.id === currentId) || db.staff[0]
-      : role === 'fac'
-      ? getFac(db, currentId) || db.facs[0]
-      : getStudent(db, currentId) || db.students[0];
+  const displayName = user?.name || 'TFN User';
+  const displayEmail = user?.email || '';
+  const mySub = user?.roles?.length
+    ? formatRoleLabel(user.roles)
+    : role === 'admin'
+    ? 'Admin'
+    : role === 'fac'
+    ? 'Facilitator'
+    : 'Student';
 
-  const mySub =
-    role === 'admin'
-      ? (me as { role?: string }).role || 'Admin'
-      : role === 'fac'
-      ? 'Facilitator'
-      : stuMode(db, currentId) === 'applicant'
-      ? 'Applicant'
-      : 'Student';
+  const handleSignOut = async () => {
+    setPop(null);
+    await logout();
+    toast('Signed out');
+    navigate('/', { replace: true });
+  };
+
+  const handleSignOutAll = async () => {
+    setPop(null);
+    await logoutAll();
+    toast('Signed out of all devices');
+    navigate('/', { replace: true });
+  };
+
+  const isAdminRole = role === 'admin';
+  const adminDashQ = useAdminDashboardQuery(isAdminRole);
+  const settingsQ = usePlatformSettingsQuery(isAdminRole);
+  const brandLogoMediaId = settingsQ.data?.branding?.logo_media_id || null;
+  const directBrandLogo =
+    settingsQ.data?.branding?.logo?.download_url ||
+    settingsQ.data?.branding?.logo_media?.download_url ||
+    settingsQ.data?.branding?.logo_url ||
+    '';
+  const brandLogoFileQ = useMediaFileQuery(
+    brandLogoMediaId,
+    isAdminRole && Boolean(brandLogoMediaId && !directBrandLogo),
+  );
+  const liveLogoUrl =
+    directBrandLogo || brandLogoFileQ.data?.download_url || brandLogoFileQ.data?.url || '';
+  const liveAcademyName = settingsQ.data?.profile?.name || db.academy.name;
+  const hubEnabled =
+    settingsQ.data?.features?.hub !== undefined ? settingsQ.data.features.hub : db.flags.hub;
+  const adminAttention = asArray<Record<string, unknown>>(
+    asRecord(adminDashQ.data)?.needs_attention,
+  );
+  const badgeFor = (key: string): number | '' => {
+    const found = adminAttention.find((x) => pickStr(x, ['key']) === key);
+    const count = pickNum(found, ['count']);
+    return count > 0 ? count : '';
+  };
 
   const navGroups: NavGroup[] = (() => {
     if (role === 'admin') {
-      return [
+      const rawGroups: NavGroup[] = [
         {
           items: [
             { k: 'dashboard', l: 'Dashboard', ic: 'layout-dashboard' },
-            { k: 'inbox', l: 'Inbox', ic: 'inbox', n: newReqs(db) || '' },
-            { k: 'activity', l: 'Activity', ic: 'activity' },
+            { k: 'inbox', l: 'Inbox', ic: 'inbox', n: badgeFor('requests'), areas: 'inbox' },
+            { k: 'activity', l: 'Activity', ic: 'activity', areas: ['reports', 'settings'] },
           ],
         },
         {
           h: 'Academy',
           items: [
-            { k: 'admissions', l: 'Admissions', ic: 'user-check', n: queueOf(db).length || '' },
-            { k: 'cohorts', l: 'Cohorts', ic: 'layers' },
-            { k: 'programmes', l: 'Programmes', ic: 'book-open' },
-            { k: 'people', l: 'People', ic: 'users' },
-            { k: 'classrooms', l: 'Classrooms', ic: 'message-square' },
+            {
+              k: 'admissions',
+              l: 'Admissions',
+              ic: 'user-check',
+              n: badgeFor('allocation_queue'),
+              areas: 'admissions',
+            },
+            { k: 'cohorts', l: 'Cohorts', ic: 'layers', areas: 'cohorts' },
+            { k: 'programmes', l: 'Programmes', ic: 'book-open', areas: 'programmes' },
+            { k: 'people', l: 'People', ic: 'users', areas: ['people', 'staff'] },
+            { k: 'classrooms', l: 'Classrooms', ic: 'message-square', areas: 'classrooms' },
           ],
         },
         {
           h: 'Business',
           items: [
-            { k: 'finance', l: 'Finance', ic: 'wallet', n: pendingPay(db).length || '' },
-            { k: 'certificates', l: 'Certificates', ic: 'badge-check' },
-            ...(db.flags.hub ? [{ k: 'hub', l: 'Hub', ic: 'door-closed' }] : []),
-            { k: 'cms', l: 'Website CMS', ic: 'newspaper' },
+            {
+              k: 'finance',
+              l: 'Finance',
+              ic: 'wallet',
+              n: badgeFor('transfers_to_confirm'),
+              areas: 'finance',
+            },
+            { k: 'certificates', l: 'Certificates', ic: 'badge-check', areas: 'certificates' },
+            ...(hubEnabled
+              ? [{ k: 'hub', l: 'Hub', ic: 'door-closed', areas: 'hub' as AdminPermissionArea }]
+              : []),
+            { k: 'cms', l: 'Website CMS', ic: 'newspaper', areas: 'website' },
           ],
         },
         {
           h: 'System',
           items: [
-            { k: 'reports', l: 'Reports', ic: 'bar-chart-3' },
-            { k: 'settings', l: 'Settings', ic: 'settings' },
+            { k: 'reports', l: 'Reports', ic: 'bar-chart-3', areas: 'reports' },
+            { k: 'settings', l: 'Settings', ic: 'settings', areas: ['settings', 'staff'] },
           ],
         },
       ];
+      return rawGroups
+        .map((g) => ({
+          ...g,
+          items: g.items.filter((it) => canAccess(it.areas)),
+        }))
+        .filter((g) => g.items.length > 0);
     }
     if (role === 'fac') {
       return [
@@ -148,48 +217,27 @@ export function Shell({
         },
       ];
     }
-    const mode = stuMode(db, currentId);
-    if (mode === 'applicant' || mode === 'waiting') {
-      return [
-        {
-          items: [
-            {
-              k: 'today',
-              l: mode === 'applicant' ? 'My application' : 'My status',
-              ic: 'layout-dashboard',
-            },
-            { k: 'payments', l: 'Payments', ic: 'wallet' },
-            { k: 'certificates', l: 'Certificates', ic: 'badge-check' },
-            { k: 'profile', l: 'Profile', ic: 'user' },
-          ],
-        },
-      ];
-    }
     return [
       {
         items: [
-          { k: 'today', l: 'Home', ic: 'home' },
-          { k: 'learn', l: 'Learn', ic: 'book-open' },
-          { k: 'schedule', l: 'Schedule', ic: 'calendar-days' },
-          { k: 'classroom', l: 'Classroom', ic: 'message-square' },
-        ],
-      },
-      {
-        h: 'My record',
-        items: [
-          { k: 'progress', l: 'My progress', ic: 'trending-up' },
-          { k: 'leaderboard', l: 'Leaderboard', ic: 'trophy' },
-          { k: 'certificates', l: 'Certificates', ic: 'badge-check' },
+          { k: 'today', l: 'My status', ic: 'layout-dashboard' },
           { k: 'payments', l: 'Payments', ic: 'wallet' },
+          { k: 'certificates', l: 'Certificates', ic: 'badge-check' },
+          { k: 'profile', l: 'Profile', ic: 'user' },
         ],
       },
-      { items: [{ k: 'profile', l: 'Profile', ic: 'user' }] },
     ];
   })();
 
   const routeSeg = location.pathname.split('/')[2] || PORTAL_META[role].home;
-  const notifs = db.notifs[role] || [];
-  const showTabbar = role === 'stu' && stuMode(db, currentId) === 'active';
+  const notifQuery = useNotificationsQuery({ page: 1, per_page: 15, sort: '-created_at' }, isAdminRole);
+  const markReadMut = useMarkNotificationReadMutation();
+  const markAllReadMut = useMarkAllNotificationsReadMutation();
+  const adminNotifs = notifQuery.data?.data || [];
+  const unreadAdminCount = adminNotifs.filter((n) => !isNotificationRead(n)).length;
+  const legacyNotifs = role === 'fac' ? db.notifs[role] || [] : [];
+  const hasUnreadDot = isAdminRole ? unreadAdminCount > 0 : legacyNotifs.length > 0;
+  const showTabbar = false;
 
   const mobileTabs: [string, string, string][] = [
     ['today', 'Home', 'home'],
@@ -202,10 +250,10 @@ export function Shell({
   return (
     <div className={`app role-${role}`}>
       <aside className={`sb ${menuOpen ? 'open' : ''}`} aria-label="Portal navigation">
-        <Link className="sb-brand" to="/">
-          {db.academy.logo ? (
+        <Link className="sb-brand" to={`/${role}/${PORTAL_META[role].home}`}>
+          {liveLogoUrl ? (
             <img
-              src={db.academy.logo}
+              src={liveLogoUrl}
               alt=""
               className="logo-prev"
               style={{ width: 38, height: 38, borderColor: 'rgba(255,255,255,.25)' }}
@@ -214,7 +262,7 @@ export function Shell({
             <span className="mark">TFN</span>
           )}
           <span>
-            <b>{db.academy.name}</b>
+            <b>{liveAcademyName}</b>
             <small>{PORTAL_META[role].label}</small>
           </span>
         </Link>
@@ -240,16 +288,21 @@ export function Shell({
 
         <div className="sb-foot">
           <div className="sb-me">
-            <Av name={me.name} size={36} />
+            <Av name={displayName} size={36} />
             <div>
-              <b>{me.name}</b>
+              <b>{displayName}</b>
               <small>{mySub}</small>
             </div>
           </div>
-          <Link className="sb-i" to="/" style={{ marginTop: 8 }}>
+          <button
+            type="button"
+            className="sb-i"
+            onClick={handleSignOut}
+            style={{ marginTop: 8, width: '100%', background: 'transparent', border: 0, textAlign: 'left' }}
+          >
             <Ic name="log-out" />
             <span>Sign out</span>
-          </Link>
+          </button>
         </div>
       </aside>
 
@@ -276,39 +329,48 @@ export function Shell({
                 className="btn btn-line btn-sm demo-b"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setPop((p) => (p === 'demo' ? null : 'demo'));
+                  setPop((p) => (p === 'account' ? null : 'account'));
                 }}
-                aria-expanded={pop === 'demo'}
+                aria-expanded={pop === 'account'}
               >
-                <Ic name="users" />
-                <span>{me.name}</span>
+                <Av name={displayName} size={22} />
+                <span>{displayName}</span>
                 <Ic name="chevron-down" />
               </button>
-              {pop === 'demo' && (
+              {pop === 'account' && (
                 <div className="pop" role="menu">
-                  <div className="pop-h">Switch demo account</div>
-                  {DEMO_USERS.map((u) => {
-                    const isCurrent = u.role === role && u.id === currentId;
-                    return (
-                      <button
-                        key={`${u.role}:${u.id}`}
-                        type="button"
-                        className={`pop-i ${isCurrent ? 'on' : ''}`}
-                        onClick={() => {
-                          setActiveId(u.role, u.id);
-                          setPop(null);
-                          navigate(`/${u.role}/${PORTAL_META[u.role].home}`);
-                        }}
-                      >
-                        <Av name={u.name} size={32} />
-                        <span>
-                          <b>{u.name}</b>
-                          <small>{u.title}</small>
-                        </span>
-                        {isCurrent && <Ic name="check" />}
-                      </button>
-                    );
-                  })}
+                  <div className="pop-h">
+                    {displayName}
+                    {displayEmail ? ` · ${displayEmail}` : ''}
+                  </div>
+                  <button
+                    type="button"
+                    className="pop-i"
+                    onClick={() => {
+                      setPop(null);
+                      navigate('/change-password');
+                    }}
+                  >
+                    <Ic name="key-round" />
+                    <span>
+                      <b>Change password</b>
+                      <small>Update your account password</small>
+                    </span>
+                  </button>
+                  <button type="button" className="pop-i" onClick={handleSignOut}>
+                    <Ic name="log-out" />
+                    <span>
+                      <b>Sign out</b>
+                      <small>End this session</small>
+                    </span>
+                  </button>
+                  <button type="button" className="pop-i" onClick={handleSignOutAll}>
+                    <Ic name="shield-check" />
+                    <span>
+                      <b>Sign out all devices</b>
+                      <small>Revoke all active sessions</small>
+                    </span>
+                  </button>
                 </div>
               )}
             </div>
@@ -325,20 +387,82 @@ export function Shell({
                 aria-expanded={pop === 'notif'}
               >
                 <Ic name="bell" />
-                {notifs.length > 0 && <span className="dot" />}
+                {hasUnreadDot && <span className="dot" />}
               </button>
               {pop === 'notif' && (
                 <div className="pop wide">
-                  <div className="pop-h">Notifications</div>
-                  {notifs.map((n, idx) => (
-                    <div key={idx} className="pop-i static">
-                      <Ic name={n.ic} />
-                      <span>
-                        <b>{n.t}</b>
-                        <small>{ago(n.at)}</small>
-                      </span>
-                    </div>
-                  ))}
+                  <div
+                    className="pop-h"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <span>Notifications</span>
+                    {isAdminRole && unreadAdminCount > 0 && (
+                      <button
+                        type="button"
+                        className="linkbtn"
+                        style={{ fontSize: '.74rem' }}
+                        disabled={markAllReadMut.isPending}
+                        onClick={() => {
+                          markAllReadMut.mutate(undefined, {
+                            onSuccess: () => toast('All notifications marked as read'),
+                          });
+                        }}
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                  {isAdminRole ? (
+                    notifQuery.isLoading ? (
+                      <div className="pop-i static">
+                        <Loader inline size="sm" label="Loading notifications…" />
+                      </div>
+                    ) : adminNotifs.length ? (
+                      adminNotifs.map((n) => {
+                        const read = isNotificationRead(n);
+                        return (
+                          <button
+                            key={n.id}
+                            type="button"
+                            className={`pop-i ${read ? '' : 'on'}`}
+                            onClick={() => {
+                              if (!read) {
+                                markReadMut.mutate(n.id);
+                              }
+                            }}
+                          >
+                            <Ic name={n.icon || iconForKind(n.type, 'bell')} />
+                            <span>
+                              <b>{notificationText(n)}</b>
+                              <small>
+                                {ago(safeDate(n.created_at))}
+                                {!read ? ' · Unread' : ''}
+                              </small>
+                            </span>
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <div className="pop-i static">
+                        <span className="muted">No notifications yet</span>
+                      </div>
+                    )
+                  ) : (
+                    legacyNotifs.map((n, idx) => (
+                      <div key={idx} className="pop-i static">
+                        <Ic name={n.ic} />
+                        <span>
+                          <b>{n.t}</b>
+                          <small>{ago(n.at)}</small>
+                        </span>
+                      </div>
+                    ))
+                  )}
                 </div>
               )}
             </div>

@@ -1,497 +1,950 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOverlay } from '@/app/providers/OverlayContext';
-import { usePlatformData } from '@/app/providers/PlatformDataContext';
 import { useToast } from '@/app/providers/ToastContext';
-import { occToday, spaceNow } from '@/data/selectors';
-import type { HubBooking } from '@/data/types';
+import type { AdminHubSpace, UpdateHubSpaceRatesPayload } from '@/core/api/hub.types';
+import { ApiError } from '@/core/api/types';
+import {
+  useHubHoursQuery,
+  useHubOverviewQuery,
+  useHubSpacesListQuery,
+  useUpdateHubHoursMutation,
+  useUpdateHubSpaceMutation,
+  useUpdateHubSpaceRatesMutation,
+} from '@/hooks/queries';
+import { asArray, asRecord, pickStr, safeDate } from '@/pages/admin/generalHelpers';
+import { CreateHubSpaceModal } from '@/pages/admin/CreateHubSpaceModal';
+import { HubBookingsTab } from '@/pages/admin/HubBookingsTab';
+import { HubFeaturesField } from '@/pages/admin/HubFeaturesField';
+import {
+  formatNairaInput,
+  RATE_PLANS,
+  toDecimalString,
+  withDraftFeature,
+} from '@/pages/admin/hubHelpers';
 import { Ic } from '@/shared/components/Icon';
 import { CustomDropdown } from '@/shared/components/ui/CustomDropdown';
-import { DataTable } from '@/shared/components/ui/DataTable';
+import { Pagination, SearchBox } from '@/shared/components/ui/DataTable';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { KpiCard } from '@/shared/components/ui/KpiCard';
+import { Loader } from '@/shared/components/ui/Loader';
 import { Bar, Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { Pill } from '@/shared/components/ui/StatusPill';
 import { ChipsBar, TabsBar } from '@/shared/components/ui/TabsBar';
-import { fD, fT, ngn, sameDay, ymd } from '@/shared/utils/format';
+import { fT, ngn } from '@/shared/utils/format';
 
-function NewBookingModal() {
-  const { db, updateDb, logAct } = usePlatformData();
-  const { closeOverlays } = useOverlay();
-  const { toast } = useToast();
+/* ===== Helpers ===== */
 
-  const [space, setSpace] = useState(db.spaces[0]?.id || '');
-  const [client, setClient] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [plan, setPlan] = useState('Hourly');
-  const [date, setDate] = useState(ymd(new Date()));
-  const [fromHour, setFromHour] = useState('9');
-  const [toHour, setToHour] = useState('11');
-  const [guests, setGuests] = useState('1');
-  const [errs, setErrs] = useState<Record<string, string>>({});
+function toNum(v: unknown): number | null {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string' && v.trim()) {
+    const n = Number(v.replace(/,/g, '').trim());
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
 
-  const sp = db.spaces.find((s) => s.id === space);
-  const gNum = sp?.id === 'flexi' ? Number(guests) || 1 : 1;
-  const estAmount = sp
-    ? plan === 'Daily'
-      ? (sp.rates.d || 0) * gNum
-      : (sp.rates.h || (sp.rates.d || 0) / 8) *
-        Math.max(1, (Number(toHour) || 0) - (Number(fromHour) || 0)) *
-        gNum
-    : 0;
+function readMoney(
+  obj: Record<string, unknown> | null | undefined,
+  ngnKeys: string[],
+  koboKeys: string[] = [],
+): number {
+  if (!obj) return 0;
+  for (const k of ngnKeys) {
+    const val = obj[k];
+    const direct = toNum(val);
+    if (direct !== null) return direct;
+    if (val && typeof val === 'object') {
+      const sub = val as Record<string, unknown>;
+      const nestedNgn =
+        toNum(sub.amount) ?? toNum(sub.amount_ngn) ?? toNum(sub.total) ?? toNum(sub.value);
+      if (nestedNgn !== null) return nestedNgn;
+      const nestedKobo = toNum(sub.amount_kobo) ?? toNum(sub.total_kobo);
+      if (nestedKobo !== null) return nestedKobo / 100;
+    }
+  }
+  for (const k of koboKeys) {
+    const kobo = toNum(obj[k]);
+    if (kobo !== null) return kobo / 100;
+  }
+  return 0;
+}
 
-  const handleSave = () => {
-    const nextErrs: Record<string, string> = {};
-    if (!space) nextErrs.space = 'Choose a space';
-    if (!client.trim()) nextErrs.client = 'Enter a client name';
-    if (!email.trim()) nextErrs.email = 'Enter an email';
-    if (!phone.trim()) nextErrs.phone = 'Enter a phone number';
-    if (!date) nextErrs.date = 'Choose a date';
+function readCount(obj: Record<string, unknown> | null | undefined, keys: string[]): number {
+  if (!obj) return 0;
+  for (const k of keys) {
+    const val = obj[k];
+    const direct = toNum(val);
+    if (direct !== null) return direct;
+    if (val && typeof val === 'object') {
+      const sub = val as Record<string, unknown>;
+      const nested = toNum(sub.count) ?? toNum(sub.vacant) ?? toNum(sub.available) ?? toNum(sub.total);
+      if (nested !== null) return nested;
+    }
+  }
+  return 0;
+}
 
-    if (sp) {
-      const h1 = Number(fromHour);
-      const h2 = plan === 'Daily' ? 18 : Number(toHour);
-      const g = Number(guests) || 1;
-      if (h2 <= h1 || h1 < 8 || h2 > 18) {
-        nextErrs.toHour = 'Hours must be between 08:00 and 18:00 and end after the start';
+function isFlexiSpace(sp: AdminHubSpace): boolean {
+  if (sp.supports_hourly === false) return true;
+  const slug = String(sp.slug || '').toLowerCase();
+  const name = String(sp.name || '').toLowerCase();
+  return slug.includes('flexi') || name.includes('flexi');
+}
+
+function extractRateValue(entry: unknown): number | null {
+  const direct = toNum(entry);
+  if (direct !== null) return direct;
+  if (entry && typeof entry === 'object') {
+    const obj = entry as Record<string, unknown>;
+    const ngnVal =
+      toNum(obj.amount) ??
+      toNum(obj.amount_ngn) ??
+      toNum(obj.price) ??
+      toNum(obj.rate) ??
+      toNum(obj.value);
+    if (ngnVal !== null) return ngnVal;
+    const koboVal =
+      toNum(obj.amount_kobo) ??
+      toNum(obj.price_kobo) ??
+      toNum(obj.rate_kobo) ??
+      toNum(obj.value_kobo);
+    if (koboVal !== null) return koboVal / 100;
+  }
+  return null;
+}
+
+function readSpaceRate(
+  sp: AdminHubSpace,
+  plan: 'hourly' | 'daily' | 'monthly' | 'annual',
+): number | null {
+  const aliases = plan === 'annual' ? ['annual', 'yearly', 'year'] : [plan];
+  const containers = [sp.rates, sp.plans, sp.pricing];
+
+  for (const container of containers) {
+    if (!container) continue;
+    if (Array.isArray(container)) {
+      const found = container.find((item) => {
+        if (!item || typeof item !== 'object') return false;
+        const rec = item as Record<string, unknown>;
+        const key = String(rec.plan ?? rec.period ?? rec.type ?? rec.key ?? '').toLowerCase();
+        return aliases.includes(key);
+      });
+      if (found) {
+        const val = extractRateValue(found);
+        if (val !== null) return val;
       }
-      if (g > sp.maxGuests) {
-        nextErrs.guests = `${sp.name} allows at most ${sp.maxGuests} guests per booking`;
-      }
-      if (!Object.keys(nextErrs).length) {
-        const d = new Date(`${date}T00:00:00`);
-        const st = new Date(d);
-        st.setHours(plan === 'Daily' ? 9 : h1, 0, 0, 0);
-        const en = new Date(d);
-        en.setHours(h2, 0, 0, 0);
-        const clash = db.bookings.filter(
-          (b) =>
-            b.space === sp.id &&
-            !['Cancelled', 'Completed'].includes(b.status) &&
-            b.start < en &&
-            b.end > st
-        );
-        if (sp.id !== 'flexi' && clash.length) {
-          nextErrs.space = 'That time is already booked';
-        }
-        if (sp.id === 'flexi' && clash.reduce((a, b) => a + b.guests, g) > sp.cap) {
-          nextErrs.guests = 'Not enough vacant desks at that time';
-        }
-        if (!Object.keys(nextErrs).length) {
-          updateDb((draft) => {
-            draft.bookings.push({
-              id: `BK-${2100 + draft.bookings.length}`,
-              space: sp.id,
-              client: client.trim(),
-              email: email.trim(),
-              phone: phone.trim(),
-              plan,
-              start: st,
-              end: en,
-              guests: g,
-              status: 'Confirmed',
-              amount: estAmount,
-            });
-          });
-          logAct('Sule Garba', `created booking for ${client.trim()} in ${sp.name}`, 'door-closed', 'hub');
-          closeOverlays();
-          toast(
-            `Booking created. Confirmation will be sent to ${email.trim()} and ${phone.trim()}.`
-          );
-          return;
-        }
+    } else if (typeof container === 'object') {
+      const rec = container as Record<string, unknown>;
+      for (const alias of aliases) {
+        const val = extractRateValue(rec[alias]);
+        if (val !== null) return val;
+        const ngnVal = toNum(rec[`${alias}_amount`]) ?? toNum(rec[`${alias}_ngn`]);
+        if (ngnVal !== null) return ngnVal;
+        const koboVal = toNum(rec[`${alias}_kobo`]) ?? toNum(rec[`${alias}_amount_kobo`]);
+        if (koboVal !== null) return koboVal / 100;
       }
     }
-    setErrs(nextErrs);
+  }
+
+  for (const alias of aliases) {
+    const topNgn =
+      toNum(sp[`${alias}_rate`]) ??
+      toNum(sp[`${alias}_price`]) ??
+      toNum(sp[`rate_${alias}`]) ??
+      toNum(sp[alias]);
+    if (topNgn !== null) return topNgn;
+    const topKobo =
+      toNum(sp[`${alias}_rate_kobo`]) ??
+      toNum(sp[`${alias}_price_kobo`]) ??
+      toNum(sp[`${alias}_kobo`]);
+    if (topKobo !== null) return topKobo / 100;
+  }
+
+  return null;
+}
+
+function spaceStatusLabel(sp: AdminHubSpace): string {
+  if (typeof sp.is_active === 'boolean') return sp.is_active ? 'Active' : 'Disabled';
+  const st = String(sp.status || '').toLowerCase();
+  if (st === 'available' || st === 'active') return 'Active';
+  if (st) return st.replace(/^\w/, (c) => c.toUpperCase());
+  return 'Active';
+}
+
+/* ===== Edit Space Capacity & Features Modal ===== */
+
+function EditSpaceModal({ space }: { space: AdminHubSpace }) {
+  const { closeOverlays } = useOverlay();
+  const { toast } = useToast();
+  const updateMut = useUpdateHubSpaceMutation();
+
+  const [capacity, setCapacity] = useState(
+    space.capacity !== null && space.capacity !== undefined ? String(space.capacity) : '',
+  );
+  const [features, setFeatures] = useState<string[]>(
+    Array.isArray(space.features) ? space.features.filter(Boolean) : [],
+  );
+  const [newFeature, setNewFeature] = useState('');
+  const [fieldErrs, setFieldErrs] = useState<Record<string, string>>({});
+  const [formErr, setFormErr] = useState('');
+
+  const handleSave = async () => {
+    setFieldErrs({});
+    setFormErr('');
+    const capNum = Number(capacity);
+    if (!capacity.trim() || !Number.isInteger(capNum) || capNum < 1) {
+      setFieldErrs({ capacity: 'Enter a valid capacity (at least 1).' });
+      return;
+    }
+
+    try {
+      await updateMut.mutateAsync({
+        id: space.id,
+        payload: {
+          capacity: capNum,
+          features: withDraftFeature(features, newFeature),
+        },
+      });
+      closeOverlays();
+      toast(`Updated ${space.name}.`);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const next: Record<string, string> = {};
+        for (const [k, msgs] of Object.entries(err.errors || {})) {
+          if (msgs[0]) next[k] = msgs[0];
+        }
+        setFieldErrs(next);
+        setFormErr(err.message);
+      } else {
+        setFormErr('Unable to update space details.');
+      }
+    }
   };
 
   return (
     <>
-      <div className="fgrid">
-        <div className="fld">
-          <label>Space</label>
-          <CustomDropdown
-            value={space}
-            options={db.spaces.map((s) => ({ v: s.id, l: s.name }))}
-            onChange={setSpace}
-          />
-          {errs.space && <span className="emsg">{errs.space}</span>}
+      {formErr && (
+        <div className="callout bad" style={{ marginBottom: 12 }}>
+          <Ic name="circle-alert" />
+          <span>{formErr}</span>
         </div>
-        <div className="fld">
-          <label>Client name</label>
-          <input className="inp" value={client} onChange={(e) => setClient(e.target.value)} />
-          {errs.client && <span className="emsg">{errs.client}</span>}
-        </div>
-        <div className="fld">
-          <label>Client email</label>
-          <input
-            type="email"
-            className="inp"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          {errs.email && <span className="emsg">{errs.email}</span>}
-        </div>
-        <div className="fld">
-          <label>Client phone / WhatsApp</label>
-          <input className="inp" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          {errs.phone && <span className="emsg">{errs.phone}</span>}
-        </div>
-        <div className="fld">
-          <label>Plan</label>
-          <CustomDropdown
-            value={plan}
-            options={['Hourly', 'Daily'].map((p) => ({ v: p, l: p }))}
-            onChange={setPlan}
-          />
-        </div>
-        <div className="fld">
-          <label>Date</label>
-          <input
-            type="date"
-            className="inp"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
-          {errs.date && <span className="emsg">{errs.date}</span>}
-        </div>
-        <div className="fld">
-          <label>From (hour, 24h)</label>
-          <input
-            type="number"
-            className="inp"
-            value={fromHour}
-            onChange={(e) => setFromHour(e.target.value)}
-          />
-        </div>
-        <div className="fld">
-          <label>To (hour, 24h)</label>
-          <input
-            type="number"
-            className="inp"
-            value={toHour}
-            onChange={(e) => setToHour(e.target.value)}
-          />
-          {errs.toHour && <span className="emsg">{errs.toHour}</span>}
-        </div>
-        <div className="fld">
-          <label>Guests{sp ? ` (max ${sp.maxGuests})` : ''}</label>
-          <input
-            type="number"
-            className="inp"
-            value={guests}
-            onChange={(e) => setGuests(e.target.value)}
-          />
-          {errs.guests && <span className="emsg">{errs.guests}</span>}
-        </div>
+      )}
+
+      <div className="fld">
+        <label>Capacity (seats / guests)</label>
+        <input
+          type="number"
+          min={1}
+          className="inp"
+          value={capacity}
+          onChange={(e) => setCapacity(e.target.value)}
+        />
+        {fieldErrs.capacity && <span className="emsg">{fieldErrs.capacity}</span>}
       </div>
 
+      <HubFeaturesField
+        features={features}
+        onChange={setFeatures}
+        draft={newFeature}
+        onDraftChange={setNewFeature}
+        error={fieldErrs.features}
+      />
+
       <div className="mf">
-        <button type="button" className="btn btn-line" onClick={closeOverlays}>
+        <button
+          type="button"
+          className="btn btn-line"
+          disabled={updateMut.isPending}
+          onClick={closeOverlays}
+        >
           Cancel
         </button>
-        <button type="button" className="btn btn-brand" onClick={handleSave}>
-          Create booking
+        <button
+          type="button"
+          className="btn btn-brand"
+          disabled={updateMut.isPending}
+          onClick={handleSave}
+        >
+          {updateMut.isPending ? 'Saving…' : 'Save changes'}
         </button>
       </div>
     </>
   );
 }
 
-const RATE_LABELS: Record<string, string> = {
-  h: 'Per hour',
-  d: 'Per day',
-  m: 'Per month',
-  y: 'Per year',
-};
+/* ===== Space Card (Rates + Details) ===== */
 
-export function HubPage() {
-  const { db, updateDb, logAct } = usePlatformData();
+function HubSpaceCard({ space }: { space: AdminHubSpace }) {
   const { openModal } = useOverlay();
   const { toast } = useToast();
+  const ratesMut = useUpdateHubSpaceRatesMutation();
 
-  const [tab, setTab] = useState('overview');
-  const [filter, setFilter] = useState('all');
+  const flexi = isFlexiSpace(space);
+  const perSeat = flexi || space.price_per_seat === true;
+  const plans = flexi ? RATE_PLANS.filter((p) => p.key !== 'hourly') : RATE_PLANS;
 
-  const now = new Date();
-  const todayBks = db.bookings
-    .filter((b) => sameDay(b.start, now))
-    .sort((a, b) => a.start.getTime() - b.start.getTime());
-  const reqCount = db.bookings.filter((b) => b.status === 'Requested').length;
-  const flexiSpace = db.spaces.find((s) => s.id === 'flexi');
-  const desksVacant = flexiSpace ? spaceNow(db, flexiSpace).label.split(' ')[0] : '0';
-  const hubRev = db.bookings
-    .filter((b) => ['Paid', 'Completed', 'Checked in', 'Confirmed'].includes(b.status))
-    .reduce((a, b) => a + b.amount, 0);
+  const [values, setValues] = useState<Record<string, string>>(() => {
+    const init: Record<string, string> = {};
+    for (const p of plans) {
+      const v = readSpaceRate(space, p.key);
+      init[p.key] = v !== null && v > 0 ? formatNairaInput(String(v)) : '';
+    }
+    return init;
+  });
+  const [fieldErrs, setFieldErrs] = useState<Record<string, string>>({});
+  const [formErr, setFormErr] = useState('');
 
-  const spaceName = (id: string) => db.spaces.find((s) => s.id === id)?.name || id;
-  const filteredBks = db.bookings
-    .filter((b) => filter === 'all' || b.status === filter)
-    .sort((a, b) => a.start.getTime() - b.start.getTime());
+  // Re-sync if space rates change from server
+  const ratesSig = JSON.stringify([
+    readSpaceRate(space, 'hourly'),
+    readSpaceRate(space, 'daily'),
+    readSpaceRate(space, 'monthly'),
+    readSpaceRate(space, 'annual'),
+  ]);
 
-  const setStatus = (bk: HubBooking, status: HubBooking['status']) => {
-    updateDb((draft) => {
-      const target = draft.bookings.find((x) => x.id === bk.id);
-      if (target) target.status = status;
-    });
-    logAct(
-      'Sule Garba',
-      `${status === 'Cancelled' ? 'declined' : status.toLowerCase()} hub booking ${bk.id}`,
-      'door-closed',
-      'hub'
-    );
-    toast(`Booking ${bk.id}: ${status}`);
+  useEffect(() => {
+    const next: Record<string, string> = {};
+    for (const p of plans) {
+      const v = readSpaceRate(space, p.key);
+      next[p.key] = v !== null && v > 0 ? formatNairaInput(String(v)) : '';
+    }
+    setValues(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ratesSig]);
+
+  const handleSaveRates = async () => {
+    setFieldErrs({});
+    setFormErr('');
+    const payload: UpdateHubSpaceRatesPayload = {};
+    for (const p of plans) {
+      const dec = toDecimalString(values[p.key] || '');
+      if (dec !== undefined) {
+        payload[p.key] = dec;
+      }
+    }
+
+    if (Object.keys(payload).length === 0) {
+      setFormErr('Enter at least one rate before saving.');
+      return;
+    }
+
+    try {
+      await ratesMut.mutateAsync({ id: space.id, payload });
+      toast(`Rates saved for ${space.name}.`);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const next: Record<string, string> = {};
+        for (const [k, msgs] of Object.entries(err.errors || {})) {
+          if (msgs[0]) next[k] = msgs[0];
+        }
+        setFieldErrs(next);
+        setFormErr(err.message);
+      } else {
+        setFormErr('Unable to save rates.');
+      }
+    }
   };
+
+  const features = Array.isArray(space.features) ? space.features.filter(Boolean) : [];
+
+  return (
+    <Card
+      title={space.name}
+      right={
+        <div className="row" style={{ gap: 6 }}>
+          <Pill status={spaceStatusLabel(space)} />
+          <button
+            type="button"
+            className="btn btn-line btn-sm"
+            onClick={() => openModal(`Edit ${space.name}`, () => <EditSpaceModal space={space} />)}
+          >
+            <Ic name="pencil" />
+            Details
+          </button>
+        </div>
+      }
+    >
+      <p className="muted" style={{ marginBottom: features.length ? 8 : 12 }}>
+        Capacity: <b>{space.capacity ?? '—'}</b> {flexi ? 'desks' : 'guests / seats'}
+      </p>
+
+      {features.length > 0 && (
+        <div className="tagl" style={{ marginBottom: 12 }}>
+          {features.map((f, i) => (
+            <span key={`${f}-${i}`} className="tg">
+              {f}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {formErr && (
+        <div className="callout bad" style={{ marginBottom: 10 }}>
+          <Ic name="circle-alert" />
+          <span>{formErr}</span>
+        </div>
+      )}
+
+      {plans.map((p) => (
+        <div key={p.key} className="fld">
+          <label htmlFor={`rate-${space.id}-${p.key}`}>
+            {p.label} (NGN){perSeat ? ' per seat' : ''}
+          </label>
+          <input
+            id={`rate-${space.id}-${p.key}`}
+            className="inp"
+            inputMode="decimal"
+            placeholder="Not set"
+            value={values[p.key] ?? ''}
+            onChange={(e) =>
+              setValues((prev) => ({
+                ...prev,
+                [p.key]: formatNairaInput(e.target.value),
+              }))
+            }
+          />
+          {fieldErrs[p.key] && <span className="emsg">{fieldErrs[p.key]}</span>}
+        </div>
+      ))}
+
+      <button
+        type="button"
+        className="btn btn-brand btn-sm"
+        disabled={ratesMut.isPending}
+        onClick={handleSaveRates}
+      >
+        {ratesMut.isPending ? 'Saving…' : 'Save rates'}
+      </button>
+    </Card>
+  );
+}
+
+/* ===== Main Hub Page ===== */
+
+const SPACES_SORT_OPTIONS = [
+  { v: 'sort_order', l: 'Display order' },
+  { v: 'name', l: 'Name (A–Z)' },
+  { v: '-capacity', l: 'Capacity (high–low)' },
+  { v: 'capacity', l: 'Capacity (low–high)' },
+];
+
+export function HubPage() {
+  const { toast } = useToast();
+  const { openModal } = useOverlay();
+
+  const [tab, setTab] = useState<'overview' | 'bookings' | 'spaces'>('overview');
+
+  // Opening hours state
+  const [openingTime, setOpeningTime] = useState('');
+  const [closingTime, setClosingTime] = useState('');
+  const [hoursLoaded, setHoursLoaded] = useState(false);
+  const [hoursErrs, setHoursErrs] = useState<Record<string, string>>({});
+  const [hoursFormErr, setHoursFormErr] = useState('');
+
+  // Spaces filter state
+  const [spaceStatus, setSpaceStatus] = useState<'all' | 'active' | 'inactive'>('all');
+  const [spaceSort, setSpaceSort] = useState('sort_order');
+  const [spaceQuery, setSpaceQuery] = useState('');
+  const [debouncedSpaceQuery, setDebouncedSpaceQuery] = useState('');
+  const [spacePage, setSpacePage] = useState(1);
+  const perPage = 10;
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSpaceQuery(spaceQuery.trim()), 300);
+    return () => clearTimeout(t);
+  }, [spaceQuery]);
+
+  // Queries
+  const overviewQ = useHubOverviewQuery(tab === 'overview');
+  const hoursQ = useHubHoursQuery(tab === 'spaces');
+  const spacesQ = useHubSpacesListQuery(
+    {
+      page: spacePage,
+      per_page: perPage,
+      q: debouncedSpaceQuery || undefined,
+      is_active:
+        spaceStatus === 'active' ? true : spaceStatus === 'inactive' ? false : undefined,
+      sort: spaceSort,
+    },
+    tab === 'spaces',
+  );
+
+  const updateHoursMut = useUpdateHubHoursMutation();
+
+  useEffect(() => {
+    if (hoursQ.data && !hoursLoaded) {
+      setOpeningTime(String(hoursQ.data.opening_time || '08:00').slice(0, 5));
+      setClosingTime(String(hoursQ.data.closing_time || '18:00').slice(0, 5));
+      setHoursLoaded(true);
+    }
+  }, [hoursQ.data, hoursLoaded]);
+
+  const handleSaveHours = async () => {
+    setHoursErrs({});
+    setHoursFormErr('');
+    const next: Record<string, string> = {};
+    if (!openingTime) next.opening_time = 'Enter opening time.';
+    if (!closingTime) next.closing_time = 'Enter closing time.';
+    if (openingTime && closingTime && closingTime <= openingTime) {
+      next.closing_time = 'Closing time must be after opening time.';
+    }
+    if (Object.keys(next).length) {
+      setHoursErrs(next);
+      return;
+    }
+
+    try {
+      await updateHoursMut.mutateAsync({
+        opening_time: openingTime,
+        closing_time: closingTime,
+      });
+      toast(`Opening hours updated (${openingTime} – ${closingTime}).`);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const errs: Record<string, string> = {};
+        for (const [k, msgs] of Object.entries(err.errors || {})) {
+          if (msgs[0]) errs[k] = msgs[0];
+        }
+        setHoursErrs(errs);
+        setHoursFormErr(err.message);
+      } else {
+        setHoursFormErr('Unable to update opening hours.');
+      }
+    }
+  };
+
+  const openCreateSpace = () =>
+    openModal(
+      'New hub space',
+      () => (
+        <CreateHubSpaceModal
+          onCreated={() => {
+            // Clear the filters so the new space isn't hidden by them.
+            setTab('spaces');
+            setSpaceStatus('all');
+            setSpaceQuery('');
+            setSpacePage(1);
+          }}
+        />
+      ),
+      { wide: true },
+    );
+
+  // Parse Overview
+  const ov = asRecord(overviewQ.data);
+  const ovKpis = asRecord(ov?.kpis) || ov;
+  const occupancyList = asArray<Record<string, unknown>>(
+    ov?.spaces || ov?.occupancy || ov?.space_occupancy || ov?.availability,
+  );
+  const scheduleList = asArray<Record<string, unknown>>(
+    ov?.today_schedule || ov?.schedule || ov?.today_bookings || ov?.bookings_today_list,
+  );
+
+  const flexiOverview = occupancyList.find((sp) => {
+    const slug = pickStr(sp, ['slug']).toLowerCase();
+    const name = pickStr(sp, ['name', 'space_name']).toLowerCase();
+    return slug.includes('flexi') || name.includes('flexi');
+  });
+  const derivedFlexiVacant = flexiOverview
+    ? Math.max(0, (toNum(flexiOverview.capacity) ?? 0) - (toNum(flexiOverview.seats_in_use) ?? 0))
+    : 0;
+
+  const bookingsTodayCount =
+    readCount(ovKpis, [
+      'bookings_today',
+      'today_bookings_count',
+      'today_count',
+      'bookings_today_count',
+    ]) || scheduleList.length;
+  const requestsCount = readCount(ovKpis, [
+    'requests_to_review',
+    'pending_requests',
+    'pending_requests_count',
+    'requested_count',
+    'pending_count',
+    'requests_count',
+  ]);
+  const desksVacant =
+    readCount(ovKpis, [
+      'desks_vacant',
+      'vacant_desks',
+      'desks_vacant_now',
+      'flexi_vacant',
+      'flexi_desks_vacant',
+    ]) || derivedFlexiVacant;
+  const revenue7d = readMoney(
+    ovKpis,
+    [
+      'revenue_7_days',
+      'revenue_last_7_days',
+      'revenue_7d',
+      'hub_revenue',
+      'revenue',
+      'revenue_7d_ngn',
+    ],
+    [
+      'revenue_7_days_kobo',
+      'revenue_last_7_days_kobo',
+      'revenue_7d_kobo',
+      'hub_revenue_kobo',
+      'revenue_kobo',
+    ],
+  );
+
+  const spacesRows = spacesQ.data?.data || [];
+  const spacesMeta = spacesQ.data?.meta;
+  const spacesTotalPages = Math.max(1, spacesMeta?.last_page ?? 1);
+  const spacesTotalRows = spacesMeta?.total ?? spacesRows.length;
+  const spacesCurrentPage = spacesMeta?.current_page ?? spacePage;
 
   return (
     <>
       <PageHeader
         title="TFN Hub"
-        sub="Spaces, bookings and availability for the Awka co-working hub."
+        sub="Spaces, opening hours, rates and bookings for the Awka co-working hub."
+        actions={
+          <button type="button" className="btn btn-brand" onClick={openCreateSpace}>
+            <Ic name="plus" />
+            New space
+          </button>
+        }
       />
 
       <TabsBar
         tabs={[
           { id: 'overview', label: 'Overview' },
-          { id: 'bookings', label: 'Bookings', count: db.bookings.length },
-          { id: 'spaces', label: 'Spaces and rates' },
+          { id: 'bookings', label: 'Bookings' },
+          { id: 'spaces', label: 'Spaces, hours & rates' },
         ]}
         active={tab}
-        onChange={setTab}
+        onChange={(id) => setTab(id as 'overview' | 'bookings' | 'spaces')}
       />
 
       {tab === 'overview' && (
         <>
-          <div className="kpis">
-            <KpiCard
-              label="Bookings today"
-              value={todayBks.length}
-              sub="Across all spaces"
-              icon="calendar-days"
-            />
-            <KpiCard
-              label="Requests to review"
-              value={reqCount}
-              sub="Waiting for you"
-              icon="inbox"
-              tone="accent"
-            />
-            <KpiCard
-              label="Desks vacant now"
-              value={desksVacant}
-              sub="Flexi working desks"
-              icon="laptop"
-            />
-            <KpiCard
-              label="Hub revenue (7 days)"
-              value={ngn(hubRev)}
-              sub="Booked value"
-              icon="wallet"
-              tone="accent"
-            />
-          </div>
-
-          <div className="cols c2">
-            <Card title="Vacant and reserved right now">
-              <div className="hubnow">
-                {db.spaces.map((sp) => {
-                  const nowInfo = spaceNow(db, sp);
-                  const pct = occToday(db, sp.id, sp.cap);
-                  return (
-                    <div key={sp.id}>
-                      <b>{sp.name}</b>
-                      <span className={`pl ${nowInfo.tone}`}>{nowInfo.label}</span>
-                      <Bar pct={pct} />
-                      <small>{pct}% booked today</small>
-                    </div>
-                  );
-                })}
+          {overviewQ.isLoading ? (
+            <Card>
+              <Loader label="Loading hub overview…" />
+            </Card>
+          ) : overviewQ.isError ? (
+            <div className="callout bad">
+              <Ic name="circle-alert" />
+              <span>{(overviewQ.error as Error)?.message || 'Unable to load hub overview.'}</span>
+              <button
+                type="button"
+                className="btn btn-line btn-sm"
+                style={{ marginLeft: 'auto' }}
+                onClick={() => overviewQ.refetch()}
+              >
+                Retry
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="kpis">
+                <KpiCard
+                  label="Bookings today"
+                  value={bookingsTodayCount}
+                  sub="Across all spaces"
+                  icon="calendar-days"
+                />
+                <KpiCard
+                  label="Requests to review"
+                  value={requestsCount}
+                  sub="Waiting for you"
+                  icon="inbox"
+                  tone="accent"
+                />
+                <KpiCard
+                  label="Desks vacant now"
+                  value={desksVacant}
+                  sub="Flexi working desks"
+                  icon="laptop"
+                />
+                <KpiCard
+                  label="Hub revenue (7 days)"
+                  value={ngn(revenue7d)}
+                  sub="Booked value"
+                  icon="wallet"
+                  tone="accent"
+                />
               </div>
-            </Card>
 
-            <Card title="Today's schedule">
-              {todayBks.length ? (
-                <ul className="feed">
-                  {todayBks.map((b) => (
-                    <li key={b.id}>
-                      <Ic name="door-closed" />
-                      <span>
-                        <b>{b.client}</b> · {spaceName(b.space)}
-                        <small>
-                          {fT(b.start)} to {fT(b.end)} · {b.guests} guest
-                          {b.guests > 1 ? 's' : ''} · {b.status}
-                        </small>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <EmptyState title="Nothing booked today" icon="calendar-days" />
-              )}
-            </Card>
-          </div>
-        </>
-      )}
+              <div className="cols c2">
+                <Card title="Vacant and reserved right now">
+                  {occupancyList.length > 0 ? (
+                    <div className="hubnow">
+                      {occupancyList.map((sp, idx) => {
+                        const name =
+                          pickStr(sp, ['name', 'space_name', 'title']) || `Space ${idx + 1}`;
+                        const slug = pickStr(sp, ['slug']).toLowerCase();
+                        const isFlexi =
+                          slug.includes('flexi') || name.toLowerCase().includes('flexi');
+                        const cap = toNum(sp.capacity);
+                        const inUse = toNum(sp.seats_in_use) ?? 0;
+                        const pct =
+                          toNum(sp.occupancy_percent) ??
+                          toNum(sp.booked_percent) ??
+                          toNum(sp.pct) ??
+                          0;
+                        const rawState = pickStr(sp, [
+                          'status_label',
+                          'availability_label',
+                          'label',
+                          'state',
+                          'status',
+                        ]).toLowerCase();
 
-      {tab === 'bookings' && (
-        <>
-          <ChipsBar
-            chips={[
-              { id: 'all', label: 'All' },
-              ...(
-                [
-                  'Requested',
-                  'Confirmed',
-                  'Paid',
-                  'Checked in',
-                  'Completed',
-                  'Cancelled',
-                ] as const
-              ).map((k) => ({
-                id: k,
-                label: k,
-                count: db.bookings.filter((b) => b.status === k).length,
-              })),
-            ]}
-            active={filter}
-            onChange={setFilter}
-          />
-          <div className="toolbar">
-            <span />
-            <button
-              type="button"
-              className="btn btn-brand btn-sm"
-              onClick={() => openModal('New booking', () => <NewBookingModal />)}
-            >
-              <Ic name="plus" />
-              New booking
-            </button>
-          </div>
-          <Card>
-            <DataTable
-              rows={filteredBks}
-              rowKey={(b) => b.id}
-              cols={[
-                {
-                  header: 'Booking',
-                  render: (b) => (
-                    <>
-                      <b>{b.id}</b>
-                      <small className="sub">{b.client}</small>
-                      <small className="sub">
-                        {b.email}
-                        {b.phone ? ` · ${b.phone}` : ''}
-                      </small>
-                    </>
-                  ),
-                },
-                { header: 'Space', className: 'nowrap', render: (b) => spaceName(b.space) },
-                {
-                  header: 'When',
-                  className: 'col-when',
-                  render: (b) => (
-                    <>
-                      <div className="nowrap">{fD(b.start)}</div>
-                      <small className="sub nowrap">
-                        {fT(b.start)} to {fT(b.end)}
-                      </small>
-                    </>
-                  ),
-                },
-                { header: 'Plan', className: 'nowrap', render: (b) => b.plan },
-                { header: 'Guests', className: 'c nowrap', render: (b) => b.guests },
-                { header: 'Amount', className: 'nowrap', render: (b) => ngn(b.amount) },
-                { header: 'Status', className: 'nowrap', render: (b) => <Pill status={b.status} /> },
-                {
-                  header: '',
-                  className: 'ra',
-                  render: (b) => (
-                    <div className="row" style={{ justifyContent: 'flex-end' }}>
-                      {b.status === 'Requested' && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-brand btn-sm"
-                            onClick={() => setStatus(b, 'Confirmed')}
-                          >
-                            Confirm
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-line btn-sm"
-                            onClick={() => setStatus(b, 'Cancelled')}
-                          >
-                            Decline
-                          </button>
-                        </>
-                      )}
-                      {['Confirmed', 'Paid'].includes(b.status) && (
-                        <button
-                          type="button"
-                          className="btn btn-line btn-sm"
-                          onClick={() => setStatus(b, 'Checked in')}
-                        >
-                          Check in
-                        </button>
-                      )}
-                      {b.status === 'Checked in' && (
-                        <button
-                          type="button"
-                          className="btn btn-line btn-sm"
-                          onClick={() => setStatus(b, 'Completed')}
-                        >
-                          Complete
-                        </button>
-                      )}
+                        let statusText = 'Vacant';
+                        let tone: 'ok' | 'warn' | 'bad' = 'ok';
+
+                        if (isFlexi && cap !== null && cap > 0) {
+                          const vacantCount = Math.max(0, cap - inUse);
+                          if (vacantCount === 0) {
+                            statusText = 'Full';
+                            tone = 'bad';
+                          } else {
+                            statusText = `${vacantCount} of ${cap} desks vacant`;
+                            tone = 'ok';
+                          }
+                        } else if (
+                          rawState.includes('in_use') ||
+                          rawState.includes('in use') ||
+                          rawState.includes('occupied') ||
+                          rawState.includes('reserved') ||
+                          rawState.includes('busy')
+                        ) {
+                          statusText = 'In use now';
+                          tone = 'warn';
+                        } else if (rawState.includes('full')) {
+                          statusText = 'Full';
+                          tone = 'bad';
+                        } else if (rawState === 'vacant' || rawState === 'available' || !rawState) {
+                          statusText = pct === 0 ? 'Vacant all day' : 'Vacant';
+                          tone = 'ok';
+                        } else {
+                          statusText = rawState
+                            .replace(/_/g, ' ')
+                            .replace(/^\w/, (c) => c.toUpperCase());
+                        }
+
+                        return (
+                          <div key={pickStr(sp, ['id', 'slug']) || idx}>
+                            <b>{name}</b>
+                            <span className={`pl ${tone}`}>{statusText}</span>
+                            <Bar pct={Math.min(100, Math.max(0, pct))} />
+                            <small>{Math.round(pct)}% booked today</small>
+                          </div>
+                        );
+                      })}
                     </div>
-                  ),
-                },
-              ]}
-            />
-          </Card>
+                  ) : (
+                    <EmptyState title="No space occupancy data yet" icon="door-closed" />
+                  )}
+                </Card>
+
+                <Card title="Today's schedule">
+                  {scheduleList.length > 0 ? (
+                    <ul className="feed">
+                      {scheduleList.map((b, idx) => {
+                        const client =
+                          pickStr(b, ['name', 'client_name', 'client']) || 'Guest';
+                        const spaceLabel =
+                          pickStr(b, ['space_name', 'space']) ||
+                          pickStr(asRecord(b.space), ['name']) ||
+                          'Hub space';
+                        const startRaw = pickStr(b, ['start_at', 'start_time', 'starts_at']);
+                        const endRaw = pickStr(b, ['end_at', 'end_time', 'ends_at']);
+                        const timeRange =
+                          startRaw && endRaw
+                            ? startRaw.includes('T')
+                              ? `${fT(safeDate(startRaw))} to ${fT(safeDate(endRaw))}`
+                              : `${startRaw.slice(0, 5)} to ${endRaw.slice(0, 5)}`
+                            : startRaw || '';
+                        const guests = toNum(b.guests);
+                        const st = pickStr(b, ['status']);
+                        return (
+                          <li key={pickStr(b, ['id', 'reference']) || idx}>
+                            <Ic name="door-closed" />
+                            <span>
+                              <b>{client}</b> · {spaceLabel}
+                              <small>
+                                {[
+                                  timeRange,
+                                  guests ? `${guests} guest${guests > 1 ? 's' : ''}` : '',
+                                  st ? st.replace(/_/g, ' ') : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </small>
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <EmptyState title="Nothing booked today" icon="calendar-days" />
+                  )}
+                </Card>
+              </div>
+            </>
+          )}
         </>
       )}
+
+      {tab === 'bookings' && <HubBookingsTab />}
 
       {tab === 'spaces' && (
-        <div className="grid3">
-          {db.spaces.map((sp) => (
-            <Card key={sp.id} title={sp.name} right={<Pill status={sp.status} />}>
-              <p className="muted" style={{ marginBottom: 12 }}>
-                Up to {sp.cap} {sp.id === 'meeting' ? 'guests' : 'seats'}
-              </p>
-              {Object.entries(sp.rates).map(([k, val]) => (
-                <div key={k} className="fld">
-                  <label htmlFor={`rate-${sp.id}-${k}`}>
-                    {RATE_LABELS[k] || k} (NGN){sp.id === 'flexi' ? ' per seat' : ''}
-                  </label>
-                  <input
-                    id={`rate-${sp.id}-${k}`}
-                    type="number"
-                    className="inp"
-                    value={val}
-                    onChange={(e) => {
-                      const num = Number(e.target.value) || 0;
-                      updateDb((draft) => {
-                        const target = draft.spaces.find((x) => x.id === sp.id);
-                        if (target) target.rates[k] = num;
-                      });
-                    }}
-                  />
-                </div>
-              ))}
+        <>
+          <Card
+            title="Opening hours"
+            right={
               <button
                 type="button"
                 className="btn btn-brand btn-sm"
-                onClick={() => {
-                  logAct('Sule Garba', `updated ${sp.name} rates`, 'door-closed', 'hub');
-                  toast('Rates saved. The website reads the new prices.');
-                }}
+                disabled={hoursQ.isLoading || updateHoursMut.isPending}
+                onClick={handleSaveHours}
               >
-                Save rates
+                {updateHoursMut.isPending ? 'Saving…' : 'Save hours'}
               </button>
-            </Card>
-          ))}
-        </div>
+            }
+          >
+            {hoursQ.isLoading ? (
+              <Loader label="Loading opening hours…" />
+            ) : hoursQ.isError ? (
+              <div className="callout bad">
+                <Ic name="circle-alert" />
+                <span>{(hoursQ.error as Error)?.message || 'Unable to load opening hours.'}</span>
+                <button
+                  type="button"
+                  className="btn btn-line btn-sm"
+                  style={{ marginLeft: 'auto' }}
+                  onClick={() => hoursQ.refetch()}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : (
+              <>
+                {hoursFormErr && (
+                  <div className="callout bad" style={{ marginBottom: 12 }}>
+                    <Ic name="circle-alert" />
+                    <span>{hoursFormErr}</span>
+                  </div>
+                )}
+                <div className="fgrid">
+                  <div className="fld">
+                    <label htmlFor="hub-open">Opening time</label>
+                    <input
+                      id="hub-open"
+                      type="time"
+                      className="inp"
+                      value={openingTime}
+                      onChange={(e) => setOpeningTime(e.target.value)}
+                    />
+                    {hoursErrs.opening_time && (
+                      <span className="emsg">{hoursErrs.opening_time}</span>
+                    )}
+                  </div>
+                  <div className="fld">
+                    <label htmlFor="hub-close">Closing time</label>
+                    <input
+                      id="hub-close"
+                      type="time"
+                      className="inp"
+                      value={closingTime}
+                      onChange={(e) => setClosingTime(e.target.value)}
+                    />
+                    {hoursErrs.closing_time && (
+                      <span className="emsg">{hoursErrs.closing_time}</span>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </Card>
+
+          <div style={{ marginTop: 18 }}>
+            <ChipsBar
+              chips={[
+                { id: 'all', label: 'All' },
+                { id: 'active', label: 'Active' },
+                { id: 'inactive', label: 'Inactive' },
+              ]}
+              active={spaceStatus}
+              onChange={(f) => {
+                setSpaceStatus(f as 'all' | 'active' | 'inactive');
+                setSpacePage(1);
+              }}
+            />
+
+            <div className="toolbar" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <SearchBox
+                value={spaceQuery}
+                onChange={(v) => {
+                  setSpaceQuery(v);
+                  setSpacePage(1);
+                }}
+                placeholder="Search spaces"
+              />
+              <div style={{ minWidth: 170 }}>
+                <CustomDropdown
+                  value={spaceSort}
+                  options={SPACES_SORT_OPTIONS}
+                  onChange={(v) => {
+                    setSpaceSort(v);
+                    setSpacePage(1);
+                  }}
+                />
+              </div>
+            </div>
+
+            {spacesQ.isLoading ? (
+              <Card>
+                <Loader label="Loading hub spaces…" />
+              </Card>
+            ) : spacesQ.isError ? (
+              <div className="callout bad">
+                <Ic name="circle-alert" />
+                <span>{(spacesQ.error as Error)?.message || 'Unable to load hub spaces.'}</span>
+                <button
+                  type="button"
+                  className="btn btn-line btn-sm"
+                  style={{ marginLeft: 'auto' }}
+                  onClick={() => spacesQ.refetch()}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : spacesRows.length === 0 ? (
+              <Card>
+                <EmptyState title="No spaces match the current filters" icon="door-closed" />
+              </Card>
+            ) : (
+              <>
+                <div
+                  className="grid3"
+                  style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}
+                >
+                  {spacesRows.map((sp) => (
+                    <HubSpaceCard key={sp.id} space={sp} />
+                  ))}
+                </div>
+                {spacesTotalPages > 1 && (
+                  <Card>
+                    <Pagination
+                      page={spacesCurrentPage}
+                      totalPages={spacesTotalPages}
+                      totalRows={spacesTotalRows}
+                      perPage={perPage}
+                      onPageChange={setSpacePage}
+                    />
+                  </Card>
+                )}
+              </>
+            )}
+          </div>
+        </>
       )}
     </>
   );

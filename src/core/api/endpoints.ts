@@ -34,6 +34,9 @@ export const ENDPOINTS = {
       action: (id: string, action: string) =>
         `/admin/requests/${encodeURIComponent(id)}/actions/${encodeURIComponent(action)}`,
     },
+    waitlist: {
+      list: '/admin/waitlist',
+    },
     admissions: {
       awaitingPayment: '/admin/admissions/awaiting-payment',
       allocationQueue: '/admin/admissions/allocation-queue',
@@ -194,6 +197,7 @@ export const ENDPOINTS = {
       hours: '/admin/hub/hours',
       spaces: {
         list: '/admin/hub/spaces',
+        create: '/admin/hub/spaces',
         update: (id: string) => `/admin/hub/spaces/${encodeURIComponent(id)}`,
         updateRates: (id: string) => `/admin/hub/spaces/${encodeURIComponent(id)}/rates`,
       },

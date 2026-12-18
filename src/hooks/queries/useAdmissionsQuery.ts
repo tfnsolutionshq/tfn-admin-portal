@@ -4,6 +4,7 @@ import type {
   CollectCashPayload,
   ScholarshipListParams,
   UpdateScholarshipTestPayload,
+  WaitlistListParams,
 } from '@/core/api/admissions.types';
 import { queryKeys } from '@/core/query';
 import { admissionsService } from '@/services/admissions.service';
@@ -24,6 +25,14 @@ export function useAwaitingPaymentQuery(params?: AdmissionsListParams) {
       params as Record<string, unknown> | undefined,
     ),
     queryFn: () => admissionsService.listAwaitingPayment(params),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useWaitlistQuery(params?: WaitlistListParams) {
+  return useQuery({
+    queryKey: queryKeys.admin.waitlist.list(params as Record<string, unknown> | undefined),
+    queryFn: () => admissionsService.listWaitlist(params),
     placeholderData: keepPreviousData,
   });
 }

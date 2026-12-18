@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CreateHubBookingPayload,
+  CreateHubSpacePayload,
   DeclineHubBookingPayload,
   HubBookingsListParams,
   HubSpacesListParams,
@@ -45,6 +46,17 @@ export function useHubSpacesListQuery(params?: HubSpacesListParams, enabled = tr
     queryFn: () => hubService.listSpaces(params),
     enabled,
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useCreateHubSpaceMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateHubSpacePayload) => hubService.createSpace(payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.admin.hub.spaces.all });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.hub.overview() });
+    },
   });
 }
 

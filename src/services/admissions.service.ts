@@ -9,6 +9,8 @@ import type {
   ScholarshipTestSettings,
   StaffOptionItem,
   UpdateScholarshipTestPayload,
+  WaitlistEntry,
+  WaitlistListParams,
 } from '@/core/api/admissions.types';
 
 function toQueryString(entries: Record<string, string | number | undefined>): string {
@@ -53,6 +55,31 @@ export const admissionsService = {
     return httpClient.getRaw<PaginatedResponse<AdmissionApplication>>(
       `${ENDPOINTS.admin.admissions.allocationQueue}${query}`,
     );
+  },
+
+  listWaitlist(params?: WaitlistListParams): Promise<PaginatedResponse<WaitlistEntry>> {
+    const query = toQueryString({
+      page: params?.page ?? 1,
+      per_page: params?.per_page ?? 10,
+      q: params?.q,
+    });
+    return httpClient.getRaw<PaginatedResponse<WaitlistEntry>>(
+      `${ENDPOINTS.admin.waitlist.list}${query}`,
+    );
+  },
+
+  /** Every waitlist entry matching the search, fetched page by page. */
+  async listAllWaitlist(q?: string): Promise<WaitlistEntry[]> {
+    const byId = new Map<string, WaitlistEntry>();
+    let page = 1;
+    let lastPage = 1;
+    do {
+      const res = await admissionsService.listWaitlist({ page, per_page: 100, q });
+      for (const entry of res.data) byId.set(entry.id, entry);
+      lastPage = res.meta?.last_page ?? 1;
+      page += 1;
+    } while (page <= lastPage);
+    return [...byId.values()];
   },
 
   allocate(applicationId: string, cohortId: string): Promise<unknown> {

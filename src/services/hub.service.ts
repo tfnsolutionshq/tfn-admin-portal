@@ -5,6 +5,7 @@ import type {
   AdminHubSpace,
   AdminHubSpacesListResponse,
   CreateHubBookingPayload,
+  CreateHubSpacePayload,
   DeclineHubBookingPayload,
   HubBookingsListParams,
   HubOpeningHours,
@@ -59,6 +60,10 @@ export const hubService = {
     return httpClient.getRaw<AdminHubSpacesListResponse>(
       `${ENDPOINTS.admin.hub.spaces.list}${buildSpacesQuery(params)}`,
     );
+  },
+
+  createSpace(payload: CreateHubSpacePayload): Promise<AdminHubSpace> {
+    return httpClient.post<AdminHubSpace>(ENDPOINTS.admin.hub.spaces.create, payload);
   },
 
   updateSpace(id: string, payload: UpdateHubSpacePayload): Promise<AdminHubSpace> {

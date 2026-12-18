@@ -72,6 +72,18 @@ export interface UpdateHubSpaceRatesPayload {
   annual?: string;
 }
 
+// The backend has no create endpoint yet (checked 18 Dec 2026), so confirm these names with it.
+export interface CreateHubSpacePayload {
+  name: string;
+  description: string;
+  capacity: number;
+  features: string[];
+  icon: string;
+  price_per_seat: boolean;
+  is_exclusive: boolean;
+  rates: UpdateHubSpaceRatesPayload;
+}
+
 /* ===== Hub Bookings ===== */
 
 export type HubBookingStatus =

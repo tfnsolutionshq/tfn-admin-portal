@@ -31,6 +31,7 @@ import {
   useSendScholarshipTestMutation,
   useStaffOptionsQuery,
   useUpdateScholarshipTestMutation,
+  useWaitlistQuery,
 } from '@/hooks/queries';
 import { Ic } from '@/shared/components/Icon';
 import { Av } from '@/shared/components/ui/Avatar';
@@ -44,6 +45,7 @@ import { ChipsBar, TabsBar } from '@/shared/components/ui/TabsBar';
 import { covShort, fD, ngn } from '@/shared/utils/format';
 import { NewCohortModal } from './CohortsPage';
 import { safeDate } from './generalHelpers';
+import { WAITLIST_PER_PAGE, WaitlistTab } from './WaitlistTab';
 
 function applicantName(a: AdmissionApplication): string {
   return a.student?.name || a.applicant?.name || a.full_name || a.name || 'Applicant';
@@ -1151,6 +1153,7 @@ export function AdmissionsPage() {
   });
 
   const scholTestQ = useScholarshipTestSettingsQuery();
+  const waitlistQ = useWaitlistQuery({ page: 1, per_page: WAITLIST_PER_PAGE, q: undefined });
 
   const remindMut = useSendPaymentReminderMutation();
   const renewHoldMut = useRenewSeatHoldMutation();
@@ -1261,6 +1264,11 @@ export function AdmissionsPage() {
             id: 'sch',
             label: 'Scholarships',
             count: scholListQ.isLoading ? undefined : schTotal,
+          },
+          {
+            id: 'wait',
+            label: 'Waitlist',
+            count: waitlistQ.data?.meta?.total ?? waitlistQ.data?.data?.length,
           },
         ]}
         active={tab}
@@ -1525,6 +1533,8 @@ export function AdmissionsPage() {
           </Card>
         </>
       )}
+
+      {tab === 'wait' && <WaitlistTab />}
 
       {tab === 'sch' && (
         <>

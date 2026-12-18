@@ -31,6 +31,11 @@ export const queryKeys = {
       detail: (id: string) => [...queryKeys.admin.requests.all, 'detail', id] as const,
       owners: (id: string) => [...queryKeys.admin.requests.all, 'owners', id] as const,
     },
+    waitlist: {
+      all: ['admin', 'waitlist'] as const,
+      list: (params?: Record<string, unknown>) =>
+        [...queryKeys.admin.waitlist.all, 'list', params ?? {}] as const,
+    },
     admissions: {
       all: ['admin', 'admissions'] as const,
       awaitingPayment: (params?: Record<string, unknown>) =>

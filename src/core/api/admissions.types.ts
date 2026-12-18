@@ -70,6 +70,30 @@ export interface AdmissionApplication {
   created_at?: string;
 }
 
+export interface WaitlistListParams {
+  page?: number;
+  per_page?: number;
+  q?: string;
+}
+
+export interface WaitlistEntry {
+  id: string;
+  programme: { id: string; name: string; slug: string } | null;
+  starting_point: string | null;
+  name: string;
+  gender: string | null;
+  dob: string | null;
+  guardian_name: string | null;
+  guardian_phone: string | null;
+  email: string;
+  phone: string | null;
+  whatsapp: string | null;
+  state: string | null;
+  heard_about: string | null;
+  environment: string | null;
+  joined_at: string | null;
+}
+
 export interface CollectCashPayload {
   amount: string;
   note?: string;

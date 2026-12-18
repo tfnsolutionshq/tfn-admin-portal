@@ -12,7 +12,15 @@ import {
   useUpdateHubSpaceRatesMutation,
 } from '@/hooks/queries';
 import { asArray, asRecord, pickStr, safeDate } from '@/pages/admin/generalHelpers';
+import { CreateHubSpaceModal } from '@/pages/admin/CreateHubSpaceModal';
 import { HubBookingsTab } from '@/pages/admin/HubBookingsTab';
+import { HubFeaturesField } from '@/pages/admin/HubFeaturesField';
+import {
+  formatNairaInput,
+  RATE_PLANS,
+  toDecimalString,
+  withDraftFeature,
+} from '@/pages/admin/hubHelpers';
 import { Ic } from '@/shared/components/Icon';
 import { CustomDropdown } from '@/shared/components/ui/CustomDropdown';
 import { Pagination, SearchBox } from '@/shared/components/ui/DataTable';
@@ -74,21 +82,6 @@ function readCount(obj: Record<string, unknown> | null | undefined, keys: string
     }
   }
   return 0;
-}
-
-function formatNairaInput(val: string): string {
-  const clean = val.replace(/[^0-9.]/g, '');
-  const parts = clean.split('.');
-  const intPart = parts[0] ? parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
-  return parts.length > 1 ? `${intPart}.${parts[1].slice(0, 2)}` : intPart;
-}
-
-function toDecimalString(val: string): string | undefined {
-  const clean = val.replace(/,/g, '').trim();
-  if (!clean) return undefined;
-  const n = Number(clean);
-  if (!Number.isFinite(n) || n < 0) return undefined;
-  return n.toFixed(2);
 }
 
 function isFlexiSpace(sp: AdminHubSpace): boolean {
@@ -195,19 +188,6 @@ function EditSpaceModal({ space }: { space: AdminHubSpace }) {
   const [fieldErrs, setFieldErrs] = useState<Record<string, string>>({});
   const [formErr, setFormErr] = useState('');
 
-  const addFeature = () => {
-    const trimmed = newFeature.trim();
-    if (!trimmed) return;
-    if (!features.some((f) => f.toLowerCase() === trimmed.toLowerCase())) {
-      setFeatures((prev) => [...prev, trimmed]);
-    }
-    setNewFeature('');
-  };
-
-  const removeFeature = (idx: number) => {
-    setFeatures((prev) => prev.filter((_, i) => i !== idx));
-  };
-
   const handleSave = async () => {
     setFieldErrs({});
     setFormErr('');
@@ -217,21 +197,12 @@ function EditSpaceModal({ space }: { space: AdminHubSpace }) {
       return;
     }
 
-    // Include any pending typed feature if user didn't click Add
-    const finalFeatures = [...features];
-    if (
-      newFeature.trim() &&
-      !finalFeatures.some((f) => f.toLowerCase() === newFeature.trim().toLowerCase())
-    ) {
-      finalFeatures.push(newFeature.trim());
-    }
-
     try {
       await updateMut.mutateAsync({
         id: space.id,
         payload: {
           capacity: capNum,
-          features: finalFeatures,
+          features: withDraftFeature(features, newFeature),
         },
       });
       closeOverlays();
@@ -271,57 +242,13 @@ function EditSpaceModal({ space }: { space: AdminHubSpace }) {
         {fieldErrs.capacity && <span className="emsg">{fieldErrs.capacity}</span>}
       </div>
 
-      <div className="fld" style={{ marginTop: 12 }}>
-        <label>Features</label>
-        <div className="row" style={{ gap: 8 }}>
-          <input
-            className="inp"
-            placeholder="e.g. Projector, Whiteboard, Fibre Wi-Fi"
-            value={newFeature}
-            onChange={(e) => setNewFeature(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                addFeature();
-              }
-            }}
-          />
-          <button type="button" className="btn btn-line btn-sm" onClick={addFeature}>
-            <Ic name="plus" />
-            Add
-          </button>
-        </div>
-        {fieldErrs.features && <span className="emsg">{fieldErrs.features}</span>}
-        {features.length > 0 && (
-          <div className="tagl" style={{ marginTop: 10 }}>
-            {features.map((feat, idx) => (
-              <span
-                key={`${feat}-${idx}`}
-                className="tg"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                {feat}
-                <button
-                  type="button"
-                  aria-label={`Remove ${feat}`}
-                  onClick={() => removeFeature(idx)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'inherit',
-                    cursor: 'pointer',
-                    padding: 0,
-                    lineHeight: 1,
-                    fontSize: 13,
-                  }}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+      <HubFeaturesField
+        features={features}
+        onChange={setFeatures}
+        draft={newFeature}
+        onDraftChange={setNewFeature}
+        error={fieldErrs.features}
+      />
 
       <div className="mf">
         <button
@@ -347,19 +274,13 @@ function EditSpaceModal({ space }: { space: AdminHubSpace }) {
 
 /* ===== Space Card (Rates + Details) ===== */
 
-const RATE_PLANS: { key: 'hourly' | 'daily' | 'monthly' | 'annual'; label: string }[] = [
-  { key: 'hourly', label: 'Per hour' },
-  { key: 'daily', label: 'Per day' },
-  { key: 'monthly', label: 'Per month' },
-  { key: 'annual', label: 'Per year' },
-];
-
 function HubSpaceCard({ space }: { space: AdminHubSpace }) {
   const { openModal } = useOverlay();
   const { toast } = useToast();
   const ratesMut = useUpdateHubSpaceRatesMutation();
 
   const flexi = isFlexiSpace(space);
+  const perSeat = flexi || space.price_per_seat === true;
   const plans = flexi ? RATE_PLANS.filter((p) => p.key !== 'hourly') : RATE_PLANS;
 
   const [values, setValues] = useState<Record<string, string>>(() => {
@@ -467,7 +388,7 @@ function HubSpaceCard({ space }: { space: AdminHubSpace }) {
       {plans.map((p) => (
         <div key={p.key} className="fld">
           <label htmlFor={`rate-${space.id}-${p.key}`}>
-            {p.label} (NGN){flexi ? ' per seat' : ''}
+            {p.label} (NGN){perSeat ? ' per seat' : ''}
           </label>
           <input
             id={`rate-${space.id}-${p.key}`}
@@ -509,6 +430,7 @@ const SPACES_SORT_OPTIONS = [
 
 export function HubPage() {
   const { toast } = useToast();
+  const { openModal } = useOverlay();
 
   const [tab, setTab] = useState<'overview' | 'bookings' | 'spaces'>('overview');
 
@@ -591,6 +513,23 @@ export function HubPage() {
     }
   };
 
+  const openCreateSpace = () =>
+    openModal(
+      'New hub space',
+      () => (
+        <CreateHubSpaceModal
+          onCreated={() => {
+            // Clear the filters so the new space isn't hidden by them.
+            setTab('spaces');
+            setSpaceStatus('all');
+            setSpaceQuery('');
+            setSpacePage(1);
+          }}
+        />
+      ),
+      { wide: true },
+    );
+
   // Parse Overview
   const ov = asRecord(overviewQ.data);
   const ovKpis = asRecord(ov?.kpis) || ov;
@@ -663,6 +602,12 @@ export function HubPage() {
       <PageHeader
         title="TFN Hub"
         sub="Spaces, opening hours, rates and bookings for the Awka co-working hub."
+        actions={
+          <button type="button" className="btn btn-brand" onClick={openCreateSpace}>
+            <Ic name="plus" />
+            New space
+          </button>
+        }
       />
 
       <TabsBar

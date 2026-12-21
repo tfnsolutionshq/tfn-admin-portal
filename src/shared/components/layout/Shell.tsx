@@ -8,10 +8,13 @@ import { formatRoleLabel, type AdminPermissionArea } from '@/core/api/auth.types
 import {
   useAdminDashboardQuery,
   useMarkAllNotificationsReadMutation,
+  useMarkAllStudentNotificationsReadMutation,
   useMarkNotificationReadMutation,
+  useMarkStudentNotificationReadMutation,
   useMediaFileQuery,
   useNotificationsQuery,
   usePlatformSettingsQuery,
+  useStudentNotificationsQuery,
 } from '@/hooks/queries';
 import {
   asArray,
@@ -230,13 +233,26 @@ export function Shell({
   })();
 
   const routeSeg = location.pathname.split('/')[2] || PORTAL_META[role].home;
-  const notifQuery = useNotificationsQuery({ page: 1, per_page: 15, sort: '-created_at' }, isAdminRole);
-  const markReadMut = useMarkNotificationReadMutation();
-  const markAllReadMut = useMarkAllNotificationsReadMutation();
-  const adminNotifs = notifQuery.data?.data || [];
-  const unreadAdminCount = adminNotifs.filter((n) => !isNotificationRead(n)).length;
+  const isStudentRole = role === 'stu';
+  const hasLiveNotifs = isAdminRole || isStudentRole;
+  const adminNotifQ = useNotificationsQuery(
+    { page: 1, per_page: 15, sort: '-created_at' },
+    isAdminRole,
+  );
+  const studentNotifQ = useStudentNotificationsQuery(isStudentRole);
+  const adminReadMut = useMarkNotificationReadMutation();
+  const studentReadMut = useMarkStudentNotificationReadMutation();
+  const adminReadAllMut = useMarkAllNotificationsReadMutation();
+  const studentReadAllMut = useMarkAllStudentNotificationsReadMutation();
+  const notifQuery = isStudentRole ? studentNotifQ : adminNotifQ;
+  const markReadMut = isStudentRole ? studentReadMut : adminReadMut;
+  const markAllReadMut = isStudentRole ? studentReadAllMut : adminReadAllMut;
+  const liveNotifs = notifQuery.data?.data || [];
+  const unreadCount = isStudentRole
+    ? studentNotifQ.data?.unread_count ?? liveNotifs.filter((n) => !isNotificationRead(n)).length
+    : liveNotifs.filter((n) => !isNotificationRead(n)).length;
   const legacyNotifs = role === 'fac' ? db.notifs[role] || [] : [];
-  const hasUnreadDot = isAdminRole ? unreadAdminCount > 0 : legacyNotifs.length > 0;
+  const hasUnreadDot = hasLiveNotifs ? unreadCount > 0 : legacyNotifs.length > 0;
   const showTabbar = false;
 
   const mobileTabs: [string, string, string][] = [
@@ -401,7 +417,7 @@ export function Shell({
                     }}
                   >
                     <span>Notifications</span>
-                    {isAdminRole && unreadAdminCount > 0 && (
+                    {hasLiveNotifs && unreadCount > 0 && (
                       <button
                         type="button"
                         className="linkbtn"
@@ -417,13 +433,13 @@ export function Shell({
                       </button>
                     )}
                   </div>
-                  {isAdminRole ? (
+                  {hasLiveNotifs ? (
                     notifQuery.isLoading ? (
                       <div className="pop-i static">
                         <Loader inline size="sm" label="Loading notifications…" />
                       </div>
-                    ) : adminNotifs.length ? (
-                      adminNotifs.map((n) => {
+                    ) : liveNotifs.length ? (
+                      liveNotifs.map((n) => {
                         const read = isNotificationRead(n);
                         return (
                           <button

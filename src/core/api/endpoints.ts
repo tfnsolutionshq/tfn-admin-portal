@@ -12,6 +12,20 @@ export const ENDPOINTS = {
     logout: '/auth/logout',
     logoutAll: '/auth/logout-all',
   },
+  student: {
+    dashboard: '/student/dashboard',
+    profile: '/student/profile',
+    applications: '/student/applications',
+    payments: '/student/payments',
+    paymentReceipt: (id: string) => `/student/payments/${encodeURIComponent(id)}/receipt`,
+    certificates: '/student/certificates',
+    certificatePdf: (id: string) => `/student/certificates/${encodeURIComponent(id)}/pdf`,
+    notifications: {
+      list: '/student/notifications',
+      markRead: (id: string) => `/student/notifications/${encodeURIComponent(id)}/read`,
+      markAllRead: '/student/notifications/read-all',
+    },
+  },
   admin: {
     ping: '/admin/ping',
     dashboard: '/admin/dashboard',

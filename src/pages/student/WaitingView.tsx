@@ -1,50 +1,82 @@
 import { useAuth } from '@/app/providers/AuthContext';
 import { WA_NUMBER } from '@/data/constants';
+import {
+  useStudentApplicationsQuery,
+  useStudentDashboardQuery,
+  useStudentPaymentsQuery,
+} from '@/hooks/queries';
 import { Ic } from '@/shared/components/Icon';
+import { Loader } from '@/shared/components/ui/Loader';
 import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
+import { isPaid } from '@/shared/utils/payments';
+import { LoadError } from './LoadError';
+
+const STEPS = ['Application', 'Payment', 'Cohort', 'Start learning'];
+
+/** Copy for each stage, indexed by how many of STEPS are complete. */
+const STAGES = [
+  {
+    sub: 'Your student account is active.',
+    title: 'You are not enrolled in a programme yet',
+    text: 'If you were expecting to see a programme here, please contact admissions.',
+  },
+  {
+    sub: 'We have your application.',
+    title: 'Your payment is not confirmed yet',
+    text: 'Once your payment is confirmed, admissions will place you in a cohort. You can check its status on the Payments page.',
+  },
+  {
+    sub: 'Your payment is confirmed and your student account is active.',
+    title: 'You are not allocated to a cohort yet',
+    text: 'Admissions is finding the right cohort for you. When you are placed, your schedule, facilitator and classmates appear here and we will message you.',
+  },
+  {
+    sub: 'You have been placed in a cohort.',
+    title: 'Your cohort is confirmed',
+    text: 'Your lessons and schedule will appear here soon.',
+  },
+];
 
 export function WaitingView() {
   const { user } = useAuth();
   const firstName = user?.name?.split(' ')[0] || 'Student';
+  const dashQ = useStudentDashboardQuery();
+  const appsQ = useStudentApplicationsQuery();
+  const paysQ = useStudentPaymentsQuery();
+  const queries = [dashQ, appsQ, paysQ];
+
+  if (queries.some((q) => q.isLoading)) return <Loader label="Loading your status…" />;
+  if (!dashQ.data || !appsQ.data || !paysQ.data) {
+    return <LoadError onRetry={() => queries.forEach((q) => q.isError && q.refetch())} />;
+  }
+
+  const done = dashQ.data.inCohort
+    ? 3
+    : paysQ.data.data.some(isPaid)
+    ? 2
+    : appsQ.data.data.length || paysQ.data.data.length
+    ? 1
+    : 0;
+  const stage = STAGES[done];
 
   return (
     <>
-      <PageHeader
-        title={`Welcome, ${firstName}`}
-        sub="Your payment is confirmed and your student account is active."
-      />
+      <PageHeader title={`Welcome, ${firstName}`} sub={stage.sub} />
 
       <div className="stepsx">
-        <div className="sx done">
-          <span>
-            <Ic name="check" />
-          </span>
-          <b>Application</b>
-        </div>
-        <div className="sx done">
-          <span>
-            <Ic name="check" />
-          </span>
-          <b>Payment</b>
-        </div>
-        <div className="sx cur">
-          <span>3</span>
-          <b>Cohort</b>
-        </div>
-        <div className="sx">
-          <span>4</span>
-          <b>Start learning</b>
-        </div>
+        {STEPS.map((label, i) => (
+          <div key={label} className={`sx ${i < done ? 'done' : i === done ? 'cur' : ''}`}>
+            <span>{i < done ? <Ic name="check" /> : i + 1}</span>
+            <b>{label}</b>
+          </div>
+        ))}
       </div>
 
       <div className="hero-note">
         <Ic name="hourglass" />
         <div>
-          <h3>You are not allocated to a cohort yet</h3>
-          <p>
-            Admissions is finding the right cohort for you. When you are placed, your schedule,
-            facilitator and classmates appear here and we will message you.
-          </p>
+          <h3>{stage.title}</h3>
+          <p>{stage.text}</p>
         </div>
       </div>
 

@@ -6,6 +6,15 @@ export const queryKeys = {
     all: ['auth'] as const,
     me: () => [...queryKeys.auth.all, 'me'] as const,
   },
+  student: {
+    all: ['student'] as const,
+    dashboard: () => [...queryKeys.student.all, 'dashboard'] as const,
+    profile: () => [...queryKeys.student.all, 'profile'] as const,
+    applications: () => [...queryKeys.student.all, 'applications'] as const,
+    payments: (page: number) => [...queryKeys.student.all, 'payments', page] as const,
+    certificates: (page: number) => [...queryKeys.student.all, 'certificates', page] as const,
+    notifications: () => [...queryKeys.student.all, 'notifications'] as const,
+  },
   admin: {
     all: ['admin'] as const,
     dashboard: () => [...queryKeys.admin.all, 'dashboard'] as const,

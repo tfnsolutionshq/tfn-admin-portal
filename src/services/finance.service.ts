@@ -107,9 +107,12 @@ export const financeService = {
     );
   },
 
-  async fetchReceipt(id: string, fallbackName?: string): Promise<ReceiptDownloadResult> {
+  async fetchReceipt(
+    id: string,
+    fallbackName?: string,
+    path: string = ENDPOINTS.admin.finance.payments.receipt(id),
+  ): Promise<ReceiptDownloadResult> {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY);
-    const path = ENDPOINTS.admin.finance.payments.receipt(id);
     const url = `${httpClient.getBaseUrl()}${path}`;
     const defaultFilename = `${fallbackName || `receipt-${id}`}.pdf`;
 

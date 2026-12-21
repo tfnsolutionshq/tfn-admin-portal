@@ -28,6 +28,13 @@ import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { Pill } from '@/shared/components/ui/StatusPill';
 import { ChipsBar, TabsBar } from '@/shared/components/ui/TabsBar';
 import { fD, fDT, fDY } from '@/shared/utils/format';
+import {
+  certNumber,
+  certHolderName,
+  certProgrammeName,
+  certIsRevoked,
+  certStatusLabel,
+} from '@/shared/utils/certificates';
 
 /* ===== Helpers ===== */
 
@@ -36,30 +43,6 @@ const LEVEL_OPTIONS = [
   { v: 'Intermediate', l: 'Intermediate' },
   { v: 'Advanced', l: 'Advanced' },
 ];
-
-function certNumber(c: AdminCertificate): string {
-  return c.number || c.certificate_number || c.id.slice(0, 8);
-}
-
-function certHolderName(c: AdminCertificate): string {
-  return c.holder_name || c.student?.name || c.student_name || '—';
-}
-
-function certProgrammeName(c: AdminCertificate): string {
-  return c.programme?.name || c.programme?.title || c.programme_name || '—';
-}
-
-function certIsRevoked(c: AdminCertificate): boolean {
-  return String(c.status || '').toLowerCase() === 'revoked' || Boolean(c.revoked_at);
-}
-
-function certStatusLabel(c: AdminCertificate): string {
-  if (certIsRevoked(c)) return 'Revoked';
-  const st = String(c.status || '').toLowerCase();
-  if (st === 'valid') return 'Valid';
-  if (st === 'issued') return 'Issued';
-  return st ? st.replace(/^\w/, (ch) => ch.toUpperCase()) : 'Valid';
-}
 
 function actorLabel(actor: { name?: string; email?: string } | string | null | undefined): string {
   if (!actor) return '';

@@ -10,3 +10,4 @@ export * from './useCertificatesQuery';
 export * from './useHubQuery';
 export * from './useCmsQuery';
 export * from './useSettingsQuery';
+export * from './useStudentQuery';

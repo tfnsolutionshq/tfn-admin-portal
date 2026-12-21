@@ -139,6 +139,8 @@ export function AppRouter() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
+      <Route path="/set-password" element={<ResetPasswordPage welcome />} />
+      <Route path="/set-password/:token" element={<ResetPasswordPage welcome />} />
       <Route path="/password-reset" element={<ResetPasswordPage />} />
       <Route path="/password-reset/:token" element={<ResetPasswordPage />} />
       <Route path="/change-password" element={<ChangePasswordPage />} />

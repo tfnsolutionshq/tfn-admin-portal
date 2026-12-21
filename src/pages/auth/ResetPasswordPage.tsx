@@ -1,19 +1,28 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import loginBg from '@/assets/login-bg.jpg';
+import { useAuth } from '@/app/providers/AuthContext';
 import { useTheme } from '@/app/providers/ThemeContext';
 import { useToast } from '@/app/providers/ToastContext';
 import { ApiError } from '@/core/api';
+import { getDefaultRouteForUser } from '@/core/api/auth.types';
 import { useResetPasswordMutation } from '@/hooks/queries';
 import { Ic } from '@/shared/components/Icon';
 
-export function ResetPasswordPage() {
+/**
+ * Sets a password from an emailed one-time link.
+ * `welcome` is the first-time version used by new accounts (/set-password).
+ */
+export function ResetPasswordPage({ welcome = false }: { welcome?: boolean }) {
   const { theme, toggleTheme } = useTheme();
   const { toast } = useToast();
+  const { login } = useAuth();
   const navigate = useNavigate();
   const { token: pathToken } = useParams<{ token?: string }>();
   const [params] = useSearchParams();
   const resetMut = useResetPasswordMutation();
+  const [signingIn, setSigningIn] = useState(false);
+  const busy = resetMut.isPending || signingIn;
 
   const urlToken = pathToken || params.get('token') || '';
   const urlEmail = params.get('email') || '';
@@ -59,15 +68,27 @@ export function ResetPasswordPage() {
         password,
         password_confirmation: passwordConfirmation,
       });
-      toast('Password reset successfully. Please sign in.');
-      navigate('/', { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         setErrorMsg(err.message);
         setFieldErrors(err.errors);
       } else {
-        setErrorMsg('Unable to reset password right now. Please try again.');
+        setErrorMsg('Unable to save your password right now. Please try again.');
       }
+      return;
+    }
+
+    // The password is saved at this point, so a failed sign-in must not look like a failed reset.
+    setSigningIn(true);
+    try {
+      const res = await login({ email: email.trim(), password });
+      toast(welcome ? 'Password saved. Welcome to TFN Academy!' : 'Password reset successfully.');
+      navigate(getDefaultRouteForUser(res.user), { replace: true });
+    } catch {
+      toast('Password saved. Please sign in.');
+      navigate('/login', { replace: true });
+    } finally {
+      setSigningIn(false);
     }
   };
 
@@ -80,7 +101,7 @@ export function ResetPasswordPage() {
           <span className="mark">TFN</span>
           <span>
             <b>TFN Academy</b>
-            <small>Choose a new password</small>
+            <small>{welcome ? 'Set up your account' : 'Choose a new password'}</small>
           </span>
         </Link>
         <button
@@ -95,16 +116,22 @@ export function ResetPasswordPage() {
 
       <div className="login-mid">
         <form className="login-card" onSubmit={handleSubmit} noValidate>
-          <h1>Set a new password</h1>
+          <h1>{welcome ? 'Welcome, set your password' : 'Set a new password'}</h1>
           <p className="muted" style={{ marginBottom: 22 }}>
-            Choose a strong password of at least 10 characters. All existing sessions will be signed
-            out.
+            {welcome
+              ? 'Your account is ready. Choose a password of at least 10 characters and we’ll take you straight to your dashboard.'
+              : 'Choose a strong password of at least 10 characters. All existing sessions will be signed out.'}
           </p>
 
           {errorMsg && (
             <div className="callout bad" style={{ marginBottom: 16 }}>
               <Ic name="circle-alert" />
-              <span>{errorMsg}</span>
+              <span>
+                {errorMsg}{' '}
+                <Link to="/forgot-password" style={{ fontWeight: 600, textDecoration: 'underline' }}>
+                  Request a new link
+                </Link>
+              </span>
             </div>
           )}
 
@@ -117,7 +144,7 @@ export function ResetPasswordPage() {
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
                 placeholder="Paste reset token"
-                disabled={resetMut.isPending}
+                disabled={busy}
                 required
               />
               {fieldErrors.token?.[0] && <span className="emsg">{fieldErrors.token[0]}</span>}
@@ -133,7 +160,7 @@ export function ResetPasswordPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@tfnacademy.ng"
-              disabled={resetMut.isPending}
+              disabled={busy}
               required
             />
             {fieldErrors.email?.[0] && <span className="emsg">{fieldErrors.email[0]}</span>}
@@ -149,7 +176,7 @@ export function ResetPasswordPage() {
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                disabled={resetMut.isPending}
+                disabled={busy}
                 style={{ paddingRight: 40 }}
                 required
               />
@@ -184,7 +211,7 @@ export function ResetPasswordPage() {
                 autoComplete="new-password"
                 value={passwordConfirmation}
                 onChange={(e) => setPasswordConfirmation(e.target.value)}
-                disabled={resetMut.isPending}
+                disabled={busy}
                 style={{ paddingRight: 40 }}
                 required
               />
@@ -214,10 +241,16 @@ export function ResetPasswordPage() {
             type="submit"
             className="btn btn-brand"
             style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}
-            disabled={resetMut.isPending}
+            disabled={busy}
           >
             <Ic name="key-round" />
-            {resetMut.isPending ? 'Updating password…' : 'Reset password'}
+            {signingIn
+              ? 'Signing you in…'
+              : resetMut.isPending
+              ? 'Saving password…'
+              : welcome
+              ? 'Set password and continue'
+              : 'Reset password'}
           </button>
 
           <p style={{ marginTop: 18, textAlign: 'center' }}>

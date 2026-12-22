@@ -54,8 +54,56 @@ export interface StudentStreak {
   last_activity_date: string | null;
 }
 
+export interface StudentSession {
+  id: string;
+  title: string;
+  mode: 'in_person' | 'online' | string;
+  location: string | null;
+  /** Hidden by the backend until `link_visible_from`. */
+  link: string | null;
+  link_visible_from: string | null;
+  starts_at: string;
+  ends_at: string;
+  cohort?: { id: string; name: string } | null;
+}
+
+export interface StudentAnnouncement {
+  id: string;
+  author: string;
+  body: string;
+  created_at: string;
+  pinned: boolean;
+}
+
+export interface StudentPost {
+  id: string;
+  type: 'announcement' | 'question' | 'discussion' | string | null;
+  body: string;
+  author: { name: string; is_staff: boolean } | null;
+  created_at: string;
+  is_mine: boolean;
+  liked_by_me: boolean;
+  likes_count: number;
+  pinned: boolean;
+  replies: StudentPost[];
+  replies_count: number;
+}
+
+/** Students cannot post announcements. */
+export type StudentPostType = 'question' | 'discussion';
+
+export interface StudentCurriculumLevel {
+  id: string;
+  kind: string;
+  expectations?: string | null;
+  modules: { id: string; name: string; description?: string | null }[];
+}
+
 export interface StudentDashboard {
-  programme: { id: string; name: string };
+  programme: { id: string; name: string; slug: string };
+  announcements: StudentAnnouncement[];
+  upcoming_sessions: StudentSession[];
+  facilitators: { name: string; role: string }[];
   cohort: {
     id: string;
     name: string;

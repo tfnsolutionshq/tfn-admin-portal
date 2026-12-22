@@ -226,7 +226,14 @@ export function Shell({
       {
         items: [
           { k: 'today', l: inCohort ? 'Home' : 'My status', ic: 'layout-dashboard' },
-          ...(inCohort ? [{ k: 'progress', l: 'Progress', ic: 'trending-up' }] : []),
+          ...(inCohort
+            ? [
+                { k: 'learn', l: 'Learn', ic: 'book-open' },
+                { k: 'schedule', l: 'Schedule', ic: 'calendar-days' },
+                { k: 'classroom', l: 'Classroom', ic: 'message-square' },
+                { k: 'progress', l: 'Progress', ic: 'trending-up' },
+              ]
+            : []),
           { k: 'payments', l: 'Payments', ic: 'wallet' },
           { k: 'certificates', l: 'Certificates', ic: 'badge-check' },
           { k: 'profile', l: 'Profile', ic: 'user' },
@@ -458,6 +465,7 @@ export function Shell({
                             <Ic name={n.icon || iconForKind(n.type, 'bell')} />
                             <span>
                               <b>{notificationText(n)}</b>
+                              {isStudentRole && n.title && n.body && <small>{n.body}</small>}
                               <small>
                                 {ago(safeDate(n.created_at))}
                                 {!read ? ' · Unread' : ''}

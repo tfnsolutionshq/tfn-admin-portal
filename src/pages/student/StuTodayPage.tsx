@@ -1,29 +1,23 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthContext';
-import { useStudentDashboardQuery } from '@/hooks/queries';
+import type { StudentDashboard } from '@/core/api/student.types';
 import { Ic } from '@/shared/components/Icon';
 import { ProgressRing } from '@/shared/components/ui/Charts';
-import { Loader } from '@/shared/components/ui/Loader';
+import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Card } from '@/shared/components/ui/PageHeader';
-import { fDY } from '@/shared/utils/format';
-import { LoadError } from './LoadError';
+import { ago, fDY } from '@/shared/utils/format';
+import { CohortOnly } from './CohortOnly';
 import { StudentBadges } from './StudentBadges';
-import { WaitingView } from './WaitingView';
+import { StudentSessionCard } from './StudentSessionCard';
 
 function dateOr(value: string | null): string {
   return value ? fDY(new Date(value)) : 'To be announced';
 }
 
-export function StuTodayPage() {
+function Dashboard({ dashboard }: { dashboard: StudentDashboard }) {
   const { user } = useAuth();
-  const dashQ = useStudentDashboardQuery();
-
-  if (dashQ.isLoading) return <Loader label="Loading your dashboard…" />;
-  if (!dashQ.data) return <LoadError onRetry={() => dashQ.refetch()} />;
-  if (!dashQ.data.inCohort) return <WaitingView />;
-
-  const { cohort, programme, streak, points, progress, completion_percent, badges } =
-    dashQ.data.data;
+  const { cohort, programme, streak, points, progress, completion_percent } = dashboard;
+  const nextSession = dashboard.upcoming_sessions[0];
   const firstName = user?.name?.split(' ')[0] || 'Student';
 
   return (
@@ -37,9 +31,9 @@ export function StuTodayPage() {
               ? `You have completed ${progress.completed} of ${progress.total} lessons.`
               : 'Your lessons have not been published yet.'}
           </p>
-          <Link className="btn btn-accent" to="/stu/progress">
-            <Ic name="trending-up" />
-            View my progress
+          <Link className="btn btn-accent" to="/stu/learn">
+            <Ic name="book-open" />
+            View my curriculum
           </Link>
         </div>
         <div className="hs-st">
@@ -56,7 +50,28 @@ export function StuTodayPage() {
       </div>
 
       <div className="cols c21">
-        <StudentBadges badges={badges} />
+        <div>
+          <Card title="Next class" right={<Link to="/stu/schedule">Schedule</Link>}>
+            {nextSession ? (
+              <StudentSessionCard session={nextSession} />
+            ) : (
+              <EmptyState title="No upcoming classes" icon="calendar-days" />
+            )}
+          </Card>
+          <Card title="Announcements" right={<Link to="/stu/classroom">Classroom</Link>}>
+            {dashboard.announcements.length ? (
+              dashboard.announcements.map((a) => (
+                <div key={a.id} className="ann">
+                  <b>{a.author}</b> <small>{ago(new Date(a.created_at))}</small>
+                  <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{a.body}</p>
+                </div>
+              ))
+            ) : (
+              <EmptyState title="No announcements yet" icon="megaphone" />
+            )}
+          </Card>
+          <StudentBadges badges={dashboard.badges} />
+        </div>
 
         <Card title="Your cohort">
           <dl className="kvl">
@@ -68,6 +83,8 @@ export function StuTodayPage() {
             <dd>{dateOr(cohort.start_date)}</dd>
             <dt>Ends</dt>
             <dd>{dateOr(cohort.end_date)}</dd>
+            <dt>Facilitators</dt>
+            <dd>{dashboard.facilitators.map((f) => f.name).join(', ') || 'To be announced'}</dd>
           </dl>
           {cohort.whatsapp_link && (
             <a
@@ -85,4 +102,8 @@ export function StuTodayPage() {
       </div>
     </>
   );
+}
+
+export function StuTodayPage() {
+  return <CohortOnly>{(d) => <Dashboard dashboard={d} />}</CohortOnly>;
 }

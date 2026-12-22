@@ -10,6 +10,13 @@ export const queryKeys = {
     all: ['student'] as const,
     dashboard: () => [...queryKeys.student.all, 'dashboard'] as const,
     progress: () => [...queryKeys.student.all, 'progress'] as const,
+    schedule: (page: number) => [...queryKeys.student.all, 'schedule', page] as const,
+    curriculum: (slug: string) => [...queryKeys.student.all, 'curriculum', slug] as const,
+    posts: {
+      all: ['student', 'posts'] as const,
+      list: (page: number) => ['student', 'posts', 'list', page] as const,
+      replies: (id: string) => ['student', 'posts', 'replies', id] as const,
+    },
     profile: () => [...queryKeys.student.all, 'profile'] as const,
     applications: () => [...queryKeys.student.all, 'applications'] as const,
     payments: (page: number) => [...queryKeys.student.all, 'payments', page] as const,

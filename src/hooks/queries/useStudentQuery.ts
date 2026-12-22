@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { UpdateStudentProfilePayload } from '@/core/api/student.types';
+import type { StudentPostType, UpdateStudentProfilePayload } from '@/core/api/student.types';
 import { queryKeys } from '@/core/query';
 import { studentService } from '@/services/student.service';
 
@@ -21,6 +21,71 @@ export function useStudentProgressQuery() {
     queryFn: () => studentService.getProgress(),
     staleTime: STATUS_STALE_MS,
   });
+}
+
+export function useStudentScheduleQuery(page = 1) {
+  return useQuery({
+    queryKey: queryKeys.student.schedule(page),
+    queryFn: () => studentService.listSchedule(page),
+    placeholderData: keepPreviousData,
+    staleTime: STATUS_STALE_MS,
+  });
+}
+
+export function useStudentCurriculumQuery(slug: string) {
+  return useQuery({
+    queryKey: queryKeys.student.curriculum(slug),
+    queryFn: () => studentService.getCurriculum(slug),
+  });
+}
+
+export function useStudentPostsQuery(page = 1) {
+  return useQuery({
+    queryKey: queryKeys.student.posts.list(page),
+    queryFn: () => studentService.listPosts(page),
+    placeholderData: keepPreviousData,
+    staleTime: STATUS_STALE_MS,
+  });
+}
+
+export function useStudentRepliesQuery(postId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.student.posts.replies(postId),
+    queryFn: () => studentService.listReplies(postId),
+    enabled,
+    staleTime: STATUS_STALE_MS,
+  });
+}
+
+/** Runs a classroom action, then refreshes posts and replies. */
+function usePostMutation<TInput>(action: (input: TInput) => Promise<unknown>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: action,
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.student.posts.all }),
+  });
+}
+
+export function useCreateStudentPostMutation() {
+  return usePostMutation((input: { type: StudentPostType; body: string }) =>
+    studentService.createPost(input),
+  );
+}
+
+export function useDeleteStudentPostMutation() {
+  return usePostMutation((id: string) => studentService.deletePost(id));
+}
+
+export function useCreateStudentReplyMutation() {
+  return usePostMutation((input: { postId: string; body: string }) =>
+    studentService.createReply(input.postId, input.body),
+  );
+}
+
+export function useLikeStudentPostMutation() {
+  return usePostMutation((input: { postId: string; liked: boolean }) =>
+    studentService.setPostLiked(input.postId, input.liked),
+  );
 }
 
 export function useStudentProfileQuery() {

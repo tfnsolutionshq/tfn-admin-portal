@@ -33,7 +33,8 @@ import { FacTodayPage } from '@/pages/facilitator/FacTodayPage';
 import { NotFoundPage } from '@/pages/not-found/NotFoundPage';
 import { StuCertificatesPage } from '@/pages/student/StuCertificatesPage';
 import { StuClassroomPage } from '@/pages/student/StuClassroomPage';
-import { StuItemPage, StuLearnPage } from '@/pages/student/StuLearnPage';
+import { StuCurriculumPage } from '@/pages/student/StuCurriculumPage';
+import { StuItemPage } from '@/pages/student/StuLearnPage';
 import { StuLeaderboardPage } from '@/pages/student/StuLeaderboardPage';
 import { StuPaymentsPage } from '@/pages/student/StuPaymentsPage';
 import { StuProfilePage } from '@/pages/student/StuProfilePage';
@@ -116,7 +117,8 @@ function StudentPortalGate({
   title: string;
   children: React.ReactNode;
 }) {
-  if (!['today', 'progress', 'payments', 'certificates', 'profile'].includes(page)) {
+  // Lesson and leaderboard pages still use sample data, so they stay hidden.
+  if (['lesson', 'leaderboard'].includes(page)) {
     return (
       <PortalPage role="stu" title="My status">
         <WaitingView />
@@ -373,14 +375,14 @@ export function AppRouter() {
         path="/stu/learn"
         element={
           <StudentPortalGate page="learn" title="Learn">
-            <StuLearnPage />
+            <StuCurriculumPage />
           </StudentPortalGate>
         }
       />
       <Route
         path="/stu/learn/item/:itemId"
         element={
-          <StudentPortalGate page="learn" title="Lesson">
+          <StudentPortalGate page="lesson" title="Lesson">
             <StuItemPage />
           </StudentPortalGate>
         }

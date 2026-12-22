@@ -2,12 +2,16 @@ import { ApiError, ENDPOINTS, httpClient, type PaginatedResponse } from '@/core/
 import type { AdminCertificate } from '@/core/api/certificates.types';
 import type {
   StudentApplication,
+  StudentCurriculumLevel,
   StudentDashboard,
   StudentDashboardResult,
   StudentNotificationsResponse,
   StudentPayment,
+  StudentPost,
+  StudentPostType,
   StudentProfile,
   StudentProgress,
+  StudentSession,
   UpdateStudentProfilePayload,
 } from '@/core/api/student.types';
 import { financeService } from './finance.service';
@@ -30,6 +34,42 @@ export const studentService = {
 
   getProgress(): Promise<StudentProgress> {
     return httpClient.get<StudentProgress>(ENDPOINTS.student.progress);
+  },
+
+  listSchedule(page: number): Promise<PaginatedResponse<StudentSession>> {
+    return httpClient.getRaw(`${ENDPOINTS.student.schedule}?page=${page}`);
+  },
+
+  async getCurriculum(slug: string): Promise<StudentCurriculumLevel[]> {
+    const programme = await httpClient.get<{ levels?: StudentCurriculumLevel[] }>(
+      ENDPOINTS.student.curriculum(slug),
+    );
+    return programme.levels || [];
+  },
+
+  listPosts(page: number): Promise<PaginatedResponse<StudentPost>> {
+    return httpClient.getRaw(`${ENDPOINTS.student.posts}?page=${page}`);
+  },
+
+  createPost(payload: { type: StudentPostType; body: string }): Promise<StudentPost> {
+    return httpClient.post<StudentPost>(ENDPOINTS.student.posts, payload);
+  },
+
+  deletePost(id: string): Promise<unknown> {
+    return httpClient.delete(ENDPOINTS.student.post(id));
+  },
+
+  listReplies(id: string): Promise<StudentPost[]> {
+    return httpClient.get<StudentPost[]>(ENDPOINTS.student.postReplies(id));
+  },
+
+  createReply(id: string, body: string): Promise<StudentPost> {
+    return httpClient.post<StudentPost>(ENDPOINTS.student.postReplies(id), { body });
+  },
+
+  setPostLiked(id: string, liked: boolean): Promise<unknown> {
+    const path = ENDPOINTS.student.postLike(id);
+    return liked ? httpClient.put(path) : httpClient.delete(path);
   },
 
   getProfile(): Promise<StudentProfile> {

@@ -1,12 +1,12 @@
 import type { CertificateCriterion } from '@/core/api/student.types';
-import { useStudentDashboardQuery, useStudentProgressQuery } from '@/hooks/queries';
+import { useStudentProgressQuery } from '@/hooks/queries';
 import { Ic } from '@/shared/components/Icon';
 import { KpiCard } from '@/shared/components/ui/KpiCard';
 import { Loader } from '@/shared/components/ui/Loader';
 import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
+import { CohortOnly } from './CohortOnly';
 import { LoadError } from './LoadError';
 import { StudentBadges } from './StudentBadges';
-import { WaitingView } from './WaitingView';
 
 function percent(value: number | null): string {
   return value === null ? '—' : `${value}%`;
@@ -84,8 +84,5 @@ function ProgressContent() {
 }
 
 export function StuProgressPage() {
-  const dashQ = useStudentDashboardQuery();
-  if (dashQ.isLoading) return <Loader label="Loading your progress…" />;
-  if (!dashQ.data) return <LoadError onRetry={() => dashQ.refetch()} />;
-  return dashQ.data.inCohort ? <ProgressContent /> : <WaitingView />;
+  return <CohortOnly>{() => <ProgressContent />}</CohortOnly>;
 }

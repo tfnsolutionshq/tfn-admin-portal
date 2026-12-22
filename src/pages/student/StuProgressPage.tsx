@@ -1,142 +1,88 @@
-import { useAuth } from '@/app/providers/AuthContext';
-import { usePlatformData } from '@/app/providers/PlatformDataContext';
-import {
-  attPct,
-  criteria,
-  getStudent,
-  gradeOf,
-  itemTitle,
-  progTitle,
-  progressOf,
-} from '@/data/selectors';
+import type { CertificateCriterion } from '@/core/api/student.types';
+import { useStudentProgressQuery } from '@/hooks/queries';
 import { Ic } from '@/shared/components/Icon';
-import { DataTable } from '@/shared/components/ui/DataTable';
 import { KpiCard } from '@/shared/components/ui/KpiCard';
-import { Bar, Card, PageHeader } from '@/shared/components/ui/PageHeader';
-import { ProgSwitchChips, useStudentCohort } from './studentHelpers';
+import { Loader } from '@/shared/components/ui/Loader';
+import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
+import { CohortOnly } from './CohortOnly';
+import { LoadError } from './LoadError';
+import { StudentBadges } from './StudentBadges';
 
-export function StuProgressPage() {
-  const { db } = usePlatformData();
-  const { ids } = useAuth();
-  const { activeEnrols, cohort, setSelectedCohort } = useStudentCohort();
+function percent(value: number | null): string {
+  return value === null ? '—' : `${value}%`;
+}
 
-  const student = getStudent(db, ids.stu);
-  if (!cohort || !student) return null;
+function criterionText(c: CertificateCriterion): string {
+  if (typeof c.required === 'boolean') return c.met ? 'Done' : 'Not yet';
+  const value = typeof c.value === 'number' ? `${c.value}%` : 'Nothing recorded yet';
+  return `${value} · ${c.required}% needed`;
+}
 
-  const enrol = db.enrols.find((e) => e.sid === ids.stu && e.cohort === cohort.id);
-  const pct = progressOf(db, ids.stu, cohort.id);
-  const att = attPct(db, ids.stu, cohort.id) || 0;
-  const avg = gradeOf(db, ids.stu, cohort.id);
-  const mods = (db.content[cohort.id] || []).filter((m) => m.published);
-  const doneSet = new Set(db.done[`${ids.stu}|${cohort.id}`] || []);
-  const crit = enrol ? criteria(db, enrol) : null;
-  const subs = db.subs.filter(
-    (s) => s.sid === ids.stu && s.cohort === cohort.id && s.status === 'Graded'
-  );
-  const ats = db.attempts.filter((a) => a.sid === ids.stu && a.cohort === cohort.id);
-  const gradeRows = [
-    ...subs.map((s) => ({ id: s.id, t: itemTitle(db, s.item), s: s.score ?? 0 })),
-    ...ats.map((a) => ({
-      id: a.id,
-      t: itemTitle(db, a.qz),
-      s: Math.round((a.score / a.total) * 100),
-    })),
-  ];
+function ProgressContent() {
+  const progressQ = useStudentProgressQuery();
+  if (progressQ.isLoading) return <Loader label="Loading your progress…" />;
+  if (!progressQ.data) return <LoadError onRetry={() => progressQ.refetch()} />;
 
+  const p = progressQ.data;
   return (
     <>
-      <PageHeader title="My progress" sub={progTitle(db, cohort.prog)} />
-      <ProgSwitchChips
-        activeEnrols={activeEnrols}
-        currentId={cohort.id}
-        onChange={setSelectedCohort}
-      />
+      <PageHeader title="My progress" sub={`${p.programme.name} · ${p.cohort.name}`} />
 
       <div className="kpis">
-        <KpiCard label="Completion" value={`${pct}%`} sub="Of work due so far" icon="trending-up" />
+        <KpiCard
+          label="Completion"
+          value={percent(p.completion_percent)}
+          sub={`${p.progress.completed} of ${p.progress.total} lessons`}
+          icon="trending-up"
+        />
         <KpiCard
           label="Attendance"
-          value={`${att}%`}
-          sub="Past sessions"
+          value={percent(p.attendance.percent)}
+          sub={`${p.attendance.sessions_attended} of ${p.attendance.sessions_recorded} classes`}
           icon="users"
           tone="accent"
         />
         <KpiCard
           label="Average grade"
-          value={avg !== null ? `${avg}%` : '-'}
+          value={percent(p.average_grade)}
           sub="Quizzes and assignments"
           icon="award"
         />
         <KpiCard
           label="Points"
-          value={student.points}
-          sub={`${student.streak} day streak`}
+          value={p.points.total}
+          sub={`${p.streak.current} day streak`}
           icon="trophy"
           tone="accent"
         />
       </div>
 
       <div className="cols c2">
-        <Card title="Modules">
-          {mods.map((m, i) => {
-            const dn = m.items.filter((it) => doneSet.has(it.id)).length;
-            return (
-              <div key={m.id} className="mrow">
-                <span className="mi">{i + 1}</span>
-                <div>
-                  <b>{m.title}</b>
-                  <Bar pct={m.items.length ? (dn / m.items.length) * 100 : 0} />
-                </div>
-                <small>
-                  {dn}/{m.items.length}
-                </small>
-              </div>
-            );
-          })}
+        <Card title="Certificate requirements">
+          <ul className="crit">
+            {p.certificate.criteria.map((c) => (
+              <li key={c.key} className={c.met ? 'ok' : ''}>
+                <Ic name={c.met ? 'circle-check' : 'clock'} />
+                <span>
+                  <b>{c.label.replace(/ \(%\)$/, '')}</b>
+                  <small>{criterionText(c)}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {p.certificate.rules_met && (
+            <div className="callout ok">
+              <Ic name="badge-check" />
+              <span>You meet the certificate requirements.</span>
+            </div>
+          )}
         </Card>
-
-        <div>
-          <Card title="Certificate requirements">
-            {crit && (
-              <>
-                <ul className="crit">
-                  {crit.checks.map(([label, val, req, ok]) => (
-                    <li key={label} className={ok ? 'ok' : ''}>
-                      <Ic name={ok ? 'circle-check' : 'clock'} />
-                      <span>
-                        <b>{label}</b>
-                        <small>
-                          {val}% of {req}% needed
-                        </small>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {crit.ok && (
-                  <div className="callout ok">
-                    <Ic name="badge-check" />
-                    <span>
-                      You meet the requirements. Your facilitator can recommend your certificate.
-                    </span>
-                  </div>
-                )}
-              </>
-            )}
-          </Card>
-
-          <Card title="Grades">
-            <DataTable
-              rows={gradeRows}
-              rowKey={(r) => r.id}
-              emptyTitle="No grades yet"
-              cols={[
-                { header: 'Work', render: (r) => r.t },
-                { header: 'Score', render: (r) => <b>{r.s}</b> },
-              ]}
-            />
-          </Card>
-        </div>
+        <StudentBadges badges={p.badges} />
       </div>
     </>
   );
+}
+
+export function StuProgressPage() {
+  return <CohortOnly>{() => <ProgressContent />}</CohortOnly>;
 }

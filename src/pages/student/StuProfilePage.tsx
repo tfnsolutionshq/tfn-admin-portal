@@ -3,14 +3,18 @@ import { useAuth } from '@/app/providers/AuthContext';
 import { useToast } from '@/app/providers/ToastContext';
 import { ApiError } from '@/core/api';
 import { formatRoleLabel } from '@/core/api/auth.types';
-import { useChangePasswordMutation } from '@/hooks/queries';
+import { useChangePasswordMutation, useStudentProfileQuery } from '@/hooks/queries';
 import { Av } from '@/shared/components/ui/Avatar';
+import { Loader } from '@/shared/components/ui/Loader';
 import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
+import { LoadError } from './LoadError';
+import { ProfileForm } from './ProfileForm';
 
 export function StuProfilePage() {
   const { user, refreshUser } = useAuth();
   const { toast } = useToast();
   const changeMut = useChangePasswordMutation();
+  const profileQ = useStudentProfileQuery();
 
   const [cur, setCur] = useState('');
   const [pw, setPw] = useState('');
@@ -70,6 +74,15 @@ export function StuProfilePage() {
                 {roleLabel}
               </small>
             </span>
+          </div>
+          <div style={{ marginTop: 18 }}>
+            {profileQ.isLoading ? (
+              <Loader label="Loading your details…" />
+            ) : profileQ.data ? (
+              <ProfileForm key={JSON.stringify(profileQ.data)} profile={profileQ.data} />
+            ) : (
+              <LoadError onRetry={() => profileQ.refetch()} />
+            )}
           </div>
         </Card>
 

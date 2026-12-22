@@ -8,10 +8,14 @@ import { formatRoleLabel, type AdminPermissionArea } from '@/core/api/auth.types
 import {
   useAdminDashboardQuery,
   useMarkAllNotificationsReadMutation,
+  useMarkAllStudentNotificationsReadMutation,
   useMarkNotificationReadMutation,
+  useMarkStudentNotificationReadMutation,
   useMediaFileQuery,
   useNotificationsQuery,
   usePlatformSettingsQuery,
+  useStudentDashboardQuery,
+  useStudentNotificationsQuery,
 } from '@/hooks/queries';
 import {
   asArray,
@@ -120,6 +124,7 @@ export function Shell({
   };
 
   const isAdminRole = role === 'admin';
+  const inCohort = Boolean(useStudentDashboardQuery(role === 'stu').data?.inCohort);
   const adminDashQ = useAdminDashboardQuery(isAdminRole);
   const settingsQ = usePlatformSettingsQuery(isAdminRole);
   const brandLogoMediaId = settingsQ.data?.branding?.logo_media_id || null;
@@ -220,7 +225,15 @@ export function Shell({
     return [
       {
         items: [
-          { k: 'today', l: 'My status', ic: 'layout-dashboard' },
+          { k: 'today', l: inCohort ? 'Home' : 'My status', ic: 'layout-dashboard' },
+          ...(inCohort
+            ? [
+                { k: 'learn', l: 'Learn', ic: 'book-open' },
+                { k: 'schedule', l: 'Schedule', ic: 'calendar-days' },
+                { k: 'classroom', l: 'Classroom', ic: 'message-square' },
+                { k: 'progress', l: 'Progress', ic: 'trending-up' },
+              ]
+            : []),
           { k: 'payments', l: 'Payments', ic: 'wallet' },
           { k: 'certificates', l: 'Certificates', ic: 'badge-check' },
           { k: 'profile', l: 'Profile', ic: 'user' },
@@ -230,13 +243,26 @@ export function Shell({
   })();
 
   const routeSeg = location.pathname.split('/')[2] || PORTAL_META[role].home;
-  const notifQuery = useNotificationsQuery({ page: 1, per_page: 15, sort: '-created_at' }, isAdminRole);
-  const markReadMut = useMarkNotificationReadMutation();
-  const markAllReadMut = useMarkAllNotificationsReadMutation();
-  const adminNotifs = notifQuery.data?.data || [];
-  const unreadAdminCount = adminNotifs.filter((n) => !isNotificationRead(n)).length;
+  const isStudentRole = role === 'stu';
+  const hasLiveNotifs = isAdminRole || isStudentRole;
+  const adminNotifQ = useNotificationsQuery(
+    { page: 1, per_page: 15, sort: '-created_at' },
+    isAdminRole,
+  );
+  const studentNotifQ = useStudentNotificationsQuery(isStudentRole);
+  const adminReadMut = useMarkNotificationReadMutation();
+  const studentReadMut = useMarkStudentNotificationReadMutation();
+  const adminReadAllMut = useMarkAllNotificationsReadMutation();
+  const studentReadAllMut = useMarkAllStudentNotificationsReadMutation();
+  const notifQuery = isStudentRole ? studentNotifQ : adminNotifQ;
+  const markReadMut = isStudentRole ? studentReadMut : adminReadMut;
+  const markAllReadMut = isStudentRole ? studentReadAllMut : adminReadAllMut;
+  const liveNotifs = notifQuery.data?.data || [];
+  const unreadCount = isStudentRole
+    ? studentNotifQ.data?.unread_count ?? liveNotifs.filter((n) => !isNotificationRead(n)).length
+    : liveNotifs.filter((n) => !isNotificationRead(n)).length;
   const legacyNotifs = role === 'fac' ? db.notifs[role] || [] : [];
-  const hasUnreadDot = isAdminRole ? unreadAdminCount > 0 : legacyNotifs.length > 0;
+  const hasUnreadDot = hasLiveNotifs ? unreadCount > 0 : legacyNotifs.length > 0;
   const showTabbar = false;
 
   const mobileTabs: [string, string, string][] = [
@@ -401,7 +427,7 @@ export function Shell({
                     }}
                   >
                     <span>Notifications</span>
-                    {isAdminRole && unreadAdminCount > 0 && (
+                    {hasLiveNotifs && unreadCount > 0 && (
                       <button
                         type="button"
                         className="linkbtn"
@@ -417,13 +443,13 @@ export function Shell({
                       </button>
                     )}
                   </div>
-                  {isAdminRole ? (
+                  {hasLiveNotifs ? (
                     notifQuery.isLoading ? (
                       <div className="pop-i static">
                         <Loader inline size="sm" label="Loading notifications…" />
                       </div>
-                    ) : adminNotifs.length ? (
-                      adminNotifs.map((n) => {
+                    ) : liveNotifs.length ? (
+                      liveNotifs.map((n) => {
                         const read = isNotificationRead(n);
                         return (
                           <button
@@ -439,6 +465,7 @@ export function Shell({
                             <Ic name={n.icon || iconForKind(n.type, 'bell')} />
                             <span>
                               <b>{notificationText(n)}</b>
+                              {isStudentRole && n.title && n.body && <small>{n.body}</small>}
                               <small>
                                 {ago(safeDate(n.created_at))}
                                 {!read ? ' · Unread' : ''}

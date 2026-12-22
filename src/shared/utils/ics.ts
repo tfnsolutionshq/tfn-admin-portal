@@ -1,5 +1,7 @@
 import type { Session } from '@/data/types';
 
+type CalendarSession = Pick<Session, 'id' | 'title' | 'start' | 'end' | 'where'>;
+
 export function downloadFile(name: string, text: string, type = 'text/html'): void {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -8,7 +10,7 @@ export function downloadFile(name: string, text: string, type = 'text/html'): vo
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export function icsFor(s: Session): string {
+export function icsFor(s: CalendarSession): string {
   const f = (d: Date) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
   return [
     'BEGIN:VCALENDAR',
@@ -26,7 +28,7 @@ export function icsFor(s: Session): string {
   ].join('\r\n');
 }
 
-export function downloadSessionIcs(s: Session): void {
+export function downloadSessionIcs(s: CalendarSession): void {
   downloadFile(`session-${s.id}.ics`, icsFor(s), 'text/calendar');
 }
 

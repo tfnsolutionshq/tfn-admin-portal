@@ -12,6 +12,29 @@ export const ENDPOINTS = {
     logout: '/auth/logout',
     logoutAll: '/auth/logout-all',
   },
+  student: {
+    dashboard: '/student/dashboard',
+    progress: '/student/progress',
+    schedule: '/student/schedule/upcoming',
+    /** Public programme details: `/student/learn/modules` returns no modules until lessons exist. */
+    curriculum: (slug: string) => `/programmes/${encodeURIComponent(slug)}`,
+    posts: '/student/classroom/posts',
+    post: (id: string) => `/student/classroom/posts/${encodeURIComponent(id)}`,
+    postReplies: (id: string) => `/student/classroom/posts/${encodeURIComponent(id)}/replies`,
+    postLike: (id: string) => `/student/classroom/posts/${encodeURIComponent(id)}/like`,
+    profile: '/student/profile',
+    applications: '/student/applications',
+    payments: '/student/payments',
+    paymentReceipt: (reference: string) =>
+      `/student/payments/${encodeURIComponent(reference)}/receipt`,
+    certificates: '/student/certificates',
+    certificatePdf: (id: string) => `/student/certificates/${encodeURIComponent(id)}/pdf`,
+    notifications: {
+      list: '/student/notifications',
+      markRead: (id: string) => `/student/notifications/${encodeURIComponent(id)}/read`,
+      markAllRead: '/student/notifications/read-all',
+    },
+  },
   admin: {
     ping: '/admin/ping',
     dashboard: '/admin/dashboard',

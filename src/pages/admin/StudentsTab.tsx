@@ -110,6 +110,29 @@ function studentCohortsSummary(s: StudentItem): string {
   return '—';
 }
 
+/** Must match the website's application form: the backend accepts only these exact values. */
+const EDUCATION_LEVELS = [
+  'Primary or secondary school student',
+  'SSCE holder',
+  'ND or HND',
+  'University student',
+  'University graduate',
+  'Postgraduate',
+  'Other',
+];
+
+const CURRENT_STATUSES = [
+  'In school or university',
+  'Graduate, looking for work',
+  'Working full-time',
+  'Self-employed or running a business',
+  'Something else',
+];
+
+function chooseOneOptions(values: string[]) {
+  return [{ v: '', l: 'Choose one' }, ...values.map((v) => ({ v, l: v }))];
+}
+
 function isUnder18(dob: string): boolean {
   if (!dob) return false;
   const birth = new Date(dob);
@@ -575,13 +598,11 @@ function AssignStudentEnrolmentModal({ student }: { student: StudentItem }) {
           </div>
 
           <div className="fld">
-            <label htmlFor="enr-edu">Education level</label>
-            <input
-              id="enr-edu"
-              className="inp"
-              placeholder="e.g. University graduate"
+            <label>Education level</label>
+            <CustomDropdown
               value={educationLevel}
-              onChange={(e) => setEducationLevel(e.target.value)}
+              options={chooseOneOptions(EDUCATION_LEVELS)}
+              onChange={setEducationLevel}
             />
             {fieldErrs.education_level?.[0] && (
               <span className="emsg">{fieldErrs.education_level[0]}</span>
@@ -589,13 +610,11 @@ function AssignStudentEnrolmentModal({ student }: { student: StudentItem }) {
           </div>
 
           <div className="fld">
-            <label htmlFor="enr-cur">Current status</label>
-            <input
-              id="enr-cur"
-              className="inp"
-              placeholder="e.g. Graduate, looking for work"
+            <label>Current status</label>
+            <CustomDropdown
               value={currentStatus}
-              onChange={(e) => setCurrentStatus(e.target.value)}
+              options={chooseOneOptions(CURRENT_STATUSES)}
+              onChange={setCurrentStatus}
             />
             {fieldErrs.current_status?.[0] && (
               <span className="emsg">{fieldErrs.current_status[0]}</span>

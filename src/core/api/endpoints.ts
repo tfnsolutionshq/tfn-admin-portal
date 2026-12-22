@@ -14,10 +14,12 @@ export const ENDPOINTS = {
   },
   student: {
     dashboard: '/student/dashboard',
+    progress: '/student/progress',
     profile: '/student/profile',
     applications: '/student/applications',
     payments: '/student/payments',
-    paymentReceipt: (id: string) => `/student/payments/${encodeURIComponent(id)}/receipt`,
+    paymentReceipt: (reference: string) =>
+      `/student/payments/${encodeURIComponent(reference)}/receipt`,
     certificates: '/student/certificates',
     certificatePdf: (id: string) => `/student/certificates/${encodeURIComponent(id)}/pdf`,
     notifications: {

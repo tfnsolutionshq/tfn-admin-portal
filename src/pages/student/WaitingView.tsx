@@ -1,73 +1,68 @@
 import { useAuth } from '@/app/providers/AuthContext';
 import { WA_NUMBER } from '@/data/constants';
-import {
-  useStudentApplicationsQuery,
-  useStudentDashboardQuery,
-  useStudentPaymentsQuery,
-} from '@/hooks/queries';
+import type { StudentStep } from '@/core/api/student.types';
+import { useStudentApplicationsQuery } from '@/hooks/queries';
 import { Ic } from '@/shared/components/Icon';
 import { Loader } from '@/shared/components/ui/Loader';
 import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
-import { isPaid } from '@/shared/utils/payments';
 import { LoadError } from './LoadError';
 
-const STEPS = ['Application', 'Payment', 'Cohort', 'Start learning'];
+/** Shown to students with no application, for example accounts created by an admin. */
+const DEFAULT_STEPS: StudentStep[] = [
+  { key: 'application_received', label: 'Application received', state: 'current' },
+  { key: 'payment', label: 'Payment', state: 'upcoming' },
+  { key: 'cohort', label: 'Cohort', state: 'upcoming' },
+  { key: 'start_learning', label: 'Start learning', state: 'upcoming' },
+];
 
-/** Copy for each stage, indexed by how many of STEPS are complete. */
-const STAGES = [
-  {
+/** Copy for the backend's current step. */
+const STAGES: Record<string, { sub: string; title: string; text: string }> = {
+  application_received: {
     sub: 'Your student account is active.',
     title: 'You are not enrolled in a programme yet',
     text: 'If you were expecting to see a programme here, please contact admissions.',
   },
-  {
+  payment: {
     sub: 'We have your application.',
     title: 'Your payment is not confirmed yet',
     text: 'Once your payment is confirmed, admissions will place you in a cohort. You can check its status on the Payments page.',
   },
-  {
+  cohort: {
     sub: 'Your payment is confirmed and your student account is active.',
     title: 'You are not allocated to a cohort yet',
     text: 'Admissions is finding the right cohort for you. When you are placed, your schedule, facilitator and classmates appear here and we will message you.',
   },
-  {
+  start_learning: {
     sub: 'You have been placed in a cohort.',
     title: 'Your cohort is confirmed',
     text: 'Your lessons and schedule will appear here soon.',
   },
-];
+};
 
 export function WaitingView() {
   const { user } = useAuth();
   const firstName = user?.name?.split(' ')[0] || 'Student';
-  const dashQ = useStudentDashboardQuery();
   const appsQ = useStudentApplicationsQuery();
-  const paysQ = useStudentPaymentsQuery();
-  const queries = [dashQ, appsQ, paysQ];
 
-  if (queries.some((q) => q.isLoading)) return <Loader label="Loading your status…" />;
-  if (!dashQ.data || !appsQ.data || !paysQ.data) {
-    return <LoadError onRetry={() => queries.forEach((q) => q.isError && q.refetch())} />;
-  }
+  if (appsQ.isLoading) return <Loader label="Loading your status…" />;
+  if (!appsQ.data) return <LoadError onRetry={() => appsQ.refetch()} />;
 
-  const done = dashQ.data.inCohort
-    ? 3
-    : paysQ.data.data.some(isPaid)
-    ? 2
-    : appsQ.data.data.length || paysQ.data.data.length
-    ? 1
-    : 0;
-  const stage = STAGES[done];
+  const step = appsQ.data.data[0]?.step;
+  const steps = step?.steps.length ? step.steps : DEFAULT_STEPS;
+  const stage = STAGES[step?.current || ''] || STAGES.application_received;
 
   return (
     <>
       <PageHeader title={`Welcome, ${firstName}`} sub={stage.sub} />
 
       <div className="stepsx">
-        {STEPS.map((label, i) => (
-          <div key={label} className={`sx ${i < done ? 'done' : i === done ? 'cur' : ''}`}>
-            <span>{i < done ? <Ic name="check" /> : i + 1}</span>
-            <b>{label}</b>
+        {steps.map((s, i) => (
+          <div
+            key={s.key}
+            className={`sx ${s.state === 'done' ? 'done' : s.state === 'current' ? 'cur' : ''}`}
+          >
+            <span>{s.state === 'done' ? <Ic name="check" /> : i + 1}</span>
+            <b>{s.label}</b>
           </div>
         ))}
       </div>

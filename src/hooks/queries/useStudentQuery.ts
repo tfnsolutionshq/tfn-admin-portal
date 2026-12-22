@@ -3,10 +3,23 @@ import type { UpdateStudentProfilePayload } from '@/core/api/student.types';
 import { queryKeys } from '@/core/query';
 import { studentService } from '@/services/student.service';
 
-export function useStudentDashboardQuery() {
+/** Admissions can move a student forward at any time, so status data is kept fresh. */
+const STATUS_STALE_MS = 30_000;
+
+export function useStudentDashboardQuery(enabled = true) {
   return useQuery({
     queryKey: queryKeys.student.dashboard(),
     queryFn: () => studentService.getDashboard(),
+    enabled,
+    staleTime: STATUS_STALE_MS,
+  });
+}
+
+export function useStudentProgressQuery() {
+  return useQuery({
+    queryKey: queryKeys.student.progress(),
+    queryFn: () => studentService.getProgress(),
+    staleTime: STATUS_STALE_MS,
   });
 }
 
@@ -32,6 +45,7 @@ export function useStudentApplicationsQuery() {
   return useQuery({
     queryKey: queryKeys.student.applications(),
     queryFn: () => studentService.listApplications(),
+    staleTime: STATUS_STALE_MS,
   });
 }
 
@@ -39,6 +53,7 @@ export function useStudentPaymentsQuery(page = 1) {
   return useQuery({
     queryKey: queryKeys.student.payments(page),
     queryFn: () => studentService.listPayments(page),
+    staleTime: STATUS_STALE_MS,
     placeholderData: keepPreviousData,
   });
 }

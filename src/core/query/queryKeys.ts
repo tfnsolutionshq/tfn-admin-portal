@@ -9,6 +9,7 @@ export const queryKeys = {
   student: {
     all: ['student'] as const,
     dashboard: () => [...queryKeys.student.all, 'dashboard'] as const,
+    progress: () => [...queryKeys.student.all, 'progress'] as const,
     profile: () => [...queryKeys.student.all, 'profile'] as const,
     applications: () => [...queryKeys.student.all, 'applications'] as const,
     payments: (page: number) => [...queryKeys.student.all, 'payments', page] as const,

@@ -116,7 +116,7 @@ function StudentPortalGate({
   title: string;
   children: React.ReactNode;
 }) {
-  if (!['payments', 'certificates', 'profile'].includes(page)) {
+  if (!['today', 'progress', 'payments', 'certificates', 'profile'].includes(page)) {
     return (
       <PortalPage role="stu" title="My status">
         <WaitingView />

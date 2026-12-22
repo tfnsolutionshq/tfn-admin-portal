@@ -14,6 +14,7 @@ import {
   useMediaFileQuery,
   useNotificationsQuery,
   usePlatformSettingsQuery,
+  useStudentDashboardQuery,
   useStudentNotificationsQuery,
 } from '@/hooks/queries';
 import {
@@ -123,6 +124,7 @@ export function Shell({
   };
 
   const isAdminRole = role === 'admin';
+  const inCohort = Boolean(useStudentDashboardQuery(role === 'stu').data?.inCohort);
   const adminDashQ = useAdminDashboardQuery(isAdminRole);
   const settingsQ = usePlatformSettingsQuery(isAdminRole);
   const brandLogoMediaId = settingsQ.data?.branding?.logo_media_id || null;
@@ -223,7 +225,8 @@ export function Shell({
     return [
       {
         items: [
-          { k: 'today', l: 'My status', ic: 'layout-dashboard' },
+          { k: 'today', l: inCohort ? 'Home' : 'My status', ic: 'layout-dashboard' },
+          ...(inCohort ? [{ k: 'progress', l: 'Progress', ic: 'trending-up' }] : []),
           { k: 'payments', l: 'Payments', ic: 'wallet' },
           { k: 'certificates', l: 'Certificates', ic: 'badge-check' },
           { k: 'profile', l: 'Profile', ic: 'user' },

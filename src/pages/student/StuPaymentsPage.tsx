@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useToast } from '@/app/providers/ToastContext';
 import { ApiError } from '@/core/api';
-import type { AdminPayment } from '@/core/api/finance.types';
+import type { StudentPayment } from '@/core/api/student.types';
 import { useStudentPaymentsQuery } from '@/hooks/queries';
 import { studentService } from '@/services/student.service';
 import { DataTable, Pagination } from '@/shared/components/ui/DataTable';
@@ -10,37 +10,33 @@ import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { Pill } from '@/shared/components/ui/StatusPill';
 import { fDY, ngn } from '@/shared/utils/format';
 import {
-  isPaid,
-  paymentAmountNgn,
   paymentMethodLabel,
-  paymentProgrammeName,
   paymentStatusLabel,
   triggerBlobDownload,
 } from '@/shared/utils/payments';
 import { LoadError } from './LoadError';
 
-function paymentDate(p: AdminPayment): string {
-  const raw = p.paid_at || p.confirmed_at || p.created_at;
-  return raw ? fDY(new Date(raw)) : '—';
+function paymentDate(p: StudentPayment): string {
+  return fDY(new Date(p.paid_at || p.created_at));
 }
 
 export function StuPaymentsPage() {
   const { toast } = useToast();
   const [page, setPage] = useState(1);
-  const [downloadingId, setDownloadingId] = useState('');
+  const [downloadingRef, setDownloadingRef] = useState('');
   const paymentsQ = useStudentPaymentsQuery(page);
   const meta = paymentsQ.data?.meta;
 
-  const handleReceipt = async (p: AdminPayment) => {
-    setDownloadingId(p.id);
+  const handleReceipt = async (p: StudentPayment) => {
+    setDownloadingRef(p.reference);
     try {
-      const res = await studentService.fetchReceipt(p.id, p.reference || p.id);
+      const res = await studentService.fetchReceipt(p.reference);
       if (res.url) window.open(res.url, '_blank', 'noopener,noreferrer');
       else if (res.blob) triggerBlobDownload(res.blob, res.filename);
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'Unable to download receipt', 'circle-alert');
     } finally {
-      setDownloadingId('');
+      setDownloadingRef('');
     }
   };
 
@@ -56,30 +52,30 @@ export function StuPaymentsPage() {
           <>
             <DataTable
               rows={paymentsQ.data?.data || []}
-              rowKey={(p) => p.id}
+              rowKey={(p) => p.reference}
               emptyTitle="No payments yet"
               emptyText="Your payments and receipts will appear here."
               emptyIcon="wallet"
               cols={[
                 { header: 'Date', render: paymentDate },
-                { header: 'Programme', render: paymentProgrammeName },
+                { header: 'Reference', render: (p) => p.reference },
                 { header: 'Method', render: (p) => paymentMethodLabel(p.method) },
-                { header: 'Amount', render: (p) => <b>{ngn(paymentAmountNgn(p))}</b> },
+                { header: 'Amount', render: (p) => <b>{ngn(p.amount_kobo / 100)}</b> },
                 {
                   header: 'Status',
-                  render: (p) => <Pill status={paymentStatusLabel(p.status)} />,
+                  render: (p) => <Pill status={p.status_label || paymentStatusLabel(p.status)} />,
                 },
                 {
                   header: 'Receipt',
                   render: (p) =>
-                    isPaid(p) ? (
+                    p.receipt_available ? (
                       <button
                         type="button"
                         className="btn btn-line btn-sm"
-                        disabled={downloadingId === p.id}
+                        disabled={downloadingRef === p.reference}
                         onClick={() => handleReceipt(p)}
                       >
-                        {downloadingId === p.id ? 'Downloading…' : 'Download'}
+                        {downloadingRef === p.reference ? 'Downloading…' : 'Download'}
                       </button>
                     ) : (
                       '—'

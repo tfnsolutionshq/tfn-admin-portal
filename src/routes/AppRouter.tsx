@@ -117,8 +117,8 @@ function StudentPortalGate({
   title: string;
   children: React.ReactNode;
 }) {
-  // Lesson and leaderboard pages still use sample data, so they stay hidden.
-  if (['lesson', 'leaderboard'].includes(page)) {
+  // The lesson page still uses sample data, so it stays hidden.
+  if (page === 'lesson') {
     return (
       <PortalPage role="stu" title="My status">
         <WaitingView />

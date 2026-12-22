@@ -1,5 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { StudentPostType, UpdateStudentProfilePayload } from '@/core/api/student.types';
+import type {
+  StudentNotificationPreferences,
+  StudentPostType,
+  UpdateStudentProfilePayload,
+} from '@/core/api/student.types';
 import { queryKeys } from '@/core/query';
 import { studentService } from '@/services/student.service';
 
@@ -29,6 +33,47 @@ export function useStudentScheduleQuery(page = 1) {
     queryFn: () => studentService.listSchedule(page),
     placeholderData: keepPreviousData,
     staleTime: STATUS_STALE_MS,
+  });
+}
+
+export function useStudentPastScheduleQuery() {
+  return useQuery({
+    queryKey: queryKeys.student.pastSchedule(),
+    queryFn: () => studentService.listPastSchedule(),
+    staleTime: STATUS_STALE_MS,
+  });
+}
+
+export function useStudentLeaderboardQuery() {
+  return useQuery({
+    queryKey: queryKeys.student.leaderboard(),
+    queryFn: () => studentService.getLeaderboard(),
+    staleTime: STATUS_STALE_MS,
+  });
+}
+
+export function useLeaderboardVisibilityMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (visible: boolean) => studentService.setLeaderboardVisible(visible),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.student.leaderboard() }),
+  });
+}
+
+export function useNotificationPreferencesQuery() {
+  return useQuery({
+    queryKey: queryKeys.student.notificationPreferences(),
+    queryFn: () => studentService.getNotificationPreferences(),
+  });
+}
+
+export function useUpdateNotificationPreferencesMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: StudentNotificationPreferences) =>
+      studentService.updateNotificationPreferences(payload),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: queryKeys.student.notificationPreferences() }),
   });
 }
 

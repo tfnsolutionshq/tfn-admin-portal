@@ -124,7 +124,8 @@ export function Shell({
   };
 
   const isAdminRole = role === 'admin';
-  const inCohort = Boolean(useStudentDashboardQuery(role === 'stu').data?.inCohort);
+  // Keep the full menu while loading: each cohort page checks access itself.
+  const inCohort = useStudentDashboardQuery(role === 'stu').data?.inCohort !== false;
   const adminDashQ = useAdminDashboardQuery(isAdminRole);
   const settingsQ = usePlatformSettingsQuery(isAdminRole);
   const brandLogoMediaId = settingsQ.data?.branding?.logo_media_id || null;
@@ -231,7 +232,8 @@ export function Shell({
                 { k: 'learn', l: 'Learn', ic: 'book-open' },
                 { k: 'schedule', l: 'Schedule', ic: 'calendar-days' },
                 { k: 'classroom', l: 'Classroom', ic: 'message-square' },
-                { k: 'progress', l: 'Progress', ic: 'trending-up' },
+                { k: 'progress', l: 'My progress', ic: 'trending-up' },
+                { k: 'leaderboard', l: 'Leaderboard', ic: 'trophy' },
               ]
             : []),
           { k: 'payments', l: 'Payments', ic: 'wallet' },

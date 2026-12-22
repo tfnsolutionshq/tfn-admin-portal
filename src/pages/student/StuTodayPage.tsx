@@ -5,19 +5,73 @@ import { Ic } from '@/shared/components/Icon';
 import { ProgressRing } from '@/shared/components/ui/Charts';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Card } from '@/shared/components/ui/PageHeader';
-import { ago, fDY } from '@/shared/utils/format';
+import { ago } from '@/shared/utils/format';
 import { CohortOnly } from './CohortOnly';
-import { StudentBadges } from './StudentBadges';
+import { FacilitatorsCard } from './FacilitatorsCard';
 import { StudentSessionCard } from './StudentSessionCard';
 
-function dateOr(value: string | null): string {
-  return value ? fDY(new Date(value)) : 'To be announced';
+const MAX_ANNOUNCEMENTS = 2;
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function AttentionCard({ dashboard }: { dashboard: StudentDashboard }) {
+  const { assignments, quizzes } = dashboard;
+  const items = [
+    {
+      count: assignments.overdue.length,
+      text: plural(assignments.overdue.length, 'assignment is overdue', 'assignments are overdue'),
+      icon: 'triangle-alert',
+    },
+    {
+      count: assignments.due.length,
+      text: plural(assignments.due.length, 'assignment is due', 'assignments are due'),
+      icon: 'pencil',
+    },
+    {
+      count: quizzes.in_progress.length,
+      text: plural(quizzes.in_progress.length, 'quiz to finish', 'quizzes to finish'),
+      icon: 'clipboard-list',
+    },
+    {
+      count: quizzes.available.length,
+      text: plural(quizzes.available.length, 'quiz to take', 'quizzes to take'),
+      icon: 'clipboard-list',
+    },
+  ].filter((i) => i.count > 0);
+
+  return (
+    <Card title="What needs your attention">
+      {items.length ? (
+        <ul className="todo">
+          {items.map((i) => (
+            <li key={i.text}>
+              <Link to="/stu/learn">
+                <Ic name={i.icon} />
+                <span>{i.text}</span>
+                <Ic name="chevron-right" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState
+          title="You are all caught up"
+          text="Nothing due right now."
+          icon="circle-check"
+        />
+      )}
+    </Card>
+  );
 }
 
 function Dashboard({ dashboard }: { dashboard: StudentDashboard }) {
   const { user } = useAuth();
-  const { cohort, programme, streak, points, progress, completion_percent } = dashboard;
+  const { cohort, streak, points, progress, completion_percent } = dashboard;
   const nextSession = dashboard.upcoming_sessions[0];
+  const announcements = dashboard.announcements.slice(0, MAX_ANNOUNCEMENTS);
+  const earned = dashboard.badges.filter((b) => b.earned);
   const firstName = user?.name?.split(' ')[0] || 'Student';
 
   return (
@@ -25,15 +79,15 @@ function Dashboard({ dashboard }: { dashboard: StudentDashboard }) {
       <div className="hero-s">
         <div>
           <span className="pl lt">{cohort.name}</span>
-          <h1>Hi {firstName}, welcome to {programme.name}</h1>
+          <h1>Hi {firstName}, let's keep going</h1>
           <p>
             {progress.total
               ? `You have completed ${progress.completed} of ${progress.total} lessons.`
-              : 'Your lessons have not been published yet.'}
+              : 'Your lessons will appear here once they are published.'}
           </p>
           <Link className="btn btn-accent" to="/stu/learn">
-            <Ic name="book-open" />
-            View my curriculum
+            <Ic name={progress.total ? 'play' : 'book-open'} />
+            {progress.total ? 'Continue learning' : 'View my modules'}
           </Link>
         </div>
         <div className="hs-st">
@@ -51,16 +105,24 @@ function Dashboard({ dashboard }: { dashboard: StudentDashboard }) {
 
       <div className="cols c21">
         <div>
-          <Card title="Next class" right={<Link to="/stu/schedule">Schedule</Link>}>
+          <Card title="Next session" right={<Link to="/stu/schedule">Schedule</Link>}>
             {nextSession ? (
               <StudentSessionCard session={nextSession} />
             ) : (
-              <EmptyState title="No upcoming classes" icon="calendar-days" />
+              <EmptyState
+                title="No sessions scheduled"
+                text="Your facilitator will add the next one."
+                icon="calendar-days"
+              />
             )}
           </Card>
+          <AttentionCard dashboard={dashboard} />
+        </div>
+
+        <div>
           <Card title="Announcements" right={<Link to="/stu/classroom">Classroom</Link>}>
-            {dashboard.announcements.length ? (
-              dashboard.announcements.map((a) => (
+            {announcements.length ? (
+              announcements.map((a) => (
                 <div key={a.id} className="ann">
                   <b>{a.author}</b> <small>{ago(new Date(a.created_at))}</small>
                   <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{a.body}</p>
@@ -70,35 +132,22 @@ function Dashboard({ dashboard }: { dashboard: StudentDashboard }) {
               <EmptyState title="No announcements yet" icon="megaphone" />
             )}
           </Card>
-          <StudentBadges badges={dashboard.badges} />
+          <FacilitatorsCard facilitators={dashboard.facilitators} />
+          <Card title="Badges" right={<Link to="/stu/progress">See all</Link>}>
+            <div className="badges">
+              {earned.length ? (
+                earned.map((b) => (
+                  <span key={b.key} className="badge" title={b.description}>
+                    <Ic name={b.key.includes('streak') ? 'flame' : 'award'} />
+                    {b.name}
+                  </span>
+                ))
+              ) : (
+                <span className="muted">Complete lessons to earn badges.</span>
+              )}
+            </div>
+          </Card>
         </div>
-
-        <Card title="Your cohort">
-          <dl className="kvl">
-            <dt>Programme</dt>
-            <dd>{programme.name}</dd>
-            <dt>Cohort</dt>
-            <dd>{cohort.name}</dd>
-            <dt>Starts</dt>
-            <dd>{dateOr(cohort.start_date)}</dd>
-            <dt>Ends</dt>
-            <dd>{dateOr(cohort.end_date)}</dd>
-            <dt>Facilitators</dt>
-            <dd>{dashboard.facilitators.map((f) => f.name).join(', ') || 'To be announced'}</dd>
-          </dl>
-          {cohort.whatsapp_link && (
-            <a
-              className="btn btn-brand btn-sm"
-              style={{ marginTop: 14 }}
-              href={cohort.whatsapp_link}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Ic name="message-circle" />
-              Join the WhatsApp group
-            </a>
-          )}
-        </Card>
       </div>
     </>
   );

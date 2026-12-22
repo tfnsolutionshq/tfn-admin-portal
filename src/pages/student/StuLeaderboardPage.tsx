@@ -1,22 +1,27 @@
-import { useAuth } from '@/app/providers/AuthContext';
-import { usePlatformData } from '@/app/providers/PlatformDataContext';
-import { getStudent, rosterOf } from '@/data/selectors';
+import { useToast } from '@/app/providers/ToastContext';
+import { ApiError } from '@/core/api';
+import type { StudentDashboard } from '@/core/api/student.types';
+import { useLeaderboardVisibilityMutation, useStudentLeaderboardQuery } from '@/hooks/queries';
 import { Av } from '@/shared/components/ui/Avatar';
-import { Bar, Card, PageHeader } from '@/shared/components/ui/PageHeader';
-import { ProgSwitchChips, useStudentCohort } from './studentHelpers';
+import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { Loader } from '@/shared/components/ui/Loader';
+import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
+import { CohortOnly } from './CohortOnly';
+import { LoadError } from './LoadError';
+import { SwitchRow } from './SwitchRow';
 
-export function StuLeaderboardPage() {
-  const { db, updateDb } = usePlatformData();
-  const { ids } = useAuth();
-  const { activeEnrols, cohort, setSelectedCohort } = useStudentCohort();
+const STREAK_DAYS = 14;
 
-  const me = getStudent(db, ids.stu)!;
-  if (!cohort) return null;
+function Leaderboard({ dashboard }: { dashboard: StudentDashboard }) {
+  const { toast } = useToast();
+  const boardQ = useStudentLeaderboardQuery();
+  const visibilityMut = useLeaderboardVisibilityMutation();
 
-  const list = rosterOf(db, cohort.id)
-    .map((e) => e.s)
-    .sort((a, b) => b.points - a.points);
-  const rank = list.findIndex((x) => x.id === me.id) + 1;
+  if (boardQ.isLoading) return <Loader label="Loading the leaderboard…" />;
+  if (!boardQ.data) return <LoadError onRetry={() => boardQ.refetch()} />;
+
+  const { entries, me, top } = boardQ.data;
+  const { streak, cohort } = dashboard;
 
   return (
     <>
@@ -24,34 +29,36 @@ export function StuLeaderboardPage() {
         title="Leaderboard"
         sub={`${cohort.name} · points reward effort, not just scores.`}
       />
-      <ProgSwitchChips
-        activeEnrols={activeEnrols}
-        currentId={cohort.id}
-        onChange={setSelectedCohort}
-      />
-
       <div className="cols c21">
         <Card title="Top learners">
-          <ol className="lb">
-            {list.slice(0, 10).map((x, i) => {
-              const isMe = x.id === me.id;
-              const hid = !x.leaderboard && !isMe;
-              return (
-                <li key={x.id} className={isMe ? 'me' : ''}>
-                  <span className="rk">{i + 1}</span>
-                  <Av name={hid ? '?' : x.name} size={34} />
-                  <b>
-                    {hid ? 'Anonymous learner' : x.name}
-                    {isMe ? ' (you)' : ''}
-                  </b>
-                  <span className="pts">{hid ? '' : `${x.points} pts`}</span>
-                </li>
-              );
-            })}
-          </ol>
-          {rank > 10 && (
+          {entries.length ? (
+            <ol className="lb">
+              {entries.map((x, i) => {
+                const isMe = x.ref === me.ref;
+                const name = x.name || 'Anonymous learner';
+                return (
+                  <li key={x.ref || i} className={isMe ? 'me' : ''}>
+                    <span className="rk">{x.rank ?? i + 1}</span>
+                    <Av name={x.name || '?'} size={34} />
+                    <b>
+                      {name}
+                      {isMe ? ' (you)' : ''}
+                    </b>
+                    <span className="pts">{x.points} pts</span>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <EmptyState
+              title="No rankings yet"
+              text="Rankings appear once learners start earning points."
+              icon="trophy"
+            />
+          )}
+          {me.rank !== null && me.rank > top && (
             <div className="lbme">
-              You are ranked <b>#{rank}</b> with {me.points} points.
+              You are ranked <b>#{me.rank}</b> with {me.points} points.
             </div>
           )}
         </Card>
@@ -59,41 +66,33 @@ export function StuLeaderboardPage() {
         <div>
           <Card title="Your streak">
             <div className="strk">
-              <b>{me.streak}</b>
-              <span>days in a row</span>
+              <b>{streak.current}</b>
+              <span>{streak.current === 1 ? 'day in a row' : 'days in a row'}</span>
             </div>
             <div className="dots14">
-              {Array.from({ length: 14 }, (_, i) => (
-                <i key={i} className={i >= 14 - me.streak ? 'on' : ''} />
+              {Array.from({ length: STREAK_DAYS }, (_, i) => (
+                <i key={i} className={i >= STREAK_DAYS - streak.current ? 'on' : ''} />
               ))}
             </div>
             <p className="muted small">Complete a lesson each day to keep your streak.</p>
           </Card>
 
-          <Card title="Weekly challenge">
-            <p style={{ marginBottom: 8 }}>
-              <b>Finish 3 lessons this week</b>
-            </p>
-            <Bar pct={66} />
-            <small className="muted">2 of 3 done · +50 bonus points</small>
-          </Card>
-
           <Card title="Privacy">
-            <div className="swrow">
-              <b>Show me on the leaderboard</b>
-              <button
-                type="button"
-                className={`swt ${me.leaderboard ? 'on' : ''}`}
-                aria-pressed={me.leaderboard}
-                aria-label="Show me on the leaderboard"
-                onClick={() =>
-                  updateDb((draft) => {
-                    const target = draft.students.find((x) => x.id === me.id);
-                    if (target) target.leaderboard = !target.leaderboard;
-                  })
-                }
-              />
-            </div>
+            <SwitchRow
+              label="Show me on the leaderboard"
+              checked={me.visible}
+              disabled={visibilityMut.isPending || boardQ.isFetching}
+              onChange={(visible) =>
+                visibilityMut.mutate(visible, {
+                  onSuccess: () => toast('Preference saved'),
+                  onError: (err) =>
+                    toast(
+                      err instanceof ApiError ? err.message : 'Unable to save your preference',
+                      'circle-alert',
+                    ),
+                })
+              }
+            />
             <p className="muted small">
               Rankings are optional. If you opt out, others see you as an anonymous learner.
             </p>
@@ -102,4 +101,8 @@ export function StuLeaderboardPage() {
       </div>
     </>
   );
+}
+
+export function StuLeaderboardPage() {
+  return <CohortOnly>{(d) => <Leaderboard dashboard={d} />}</CohortOnly>;
 }

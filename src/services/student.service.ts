@@ -4,6 +4,8 @@ import type {
   StudentApplication,
   StudentCurriculumLevel,
   StudentDashboard,
+  StudentLeaderboard,
+  StudentNotificationPreferences,
   StudentDashboardResult,
   StudentNotificationsResponse,
   StudentPayment,
@@ -38,6 +40,28 @@ export const studentService = {
 
   listSchedule(page: number): Promise<PaginatedResponse<StudentSession>> {
     return httpClient.getRaw(`${ENDPOINTS.student.schedule}?page=${page}`);
+  },
+
+  listPastSchedule(): Promise<PaginatedResponse<StudentSession>> {
+    return httpClient.getRaw(ENDPOINTS.student.pastSchedule);
+  },
+
+  getLeaderboard(): Promise<StudentLeaderboard> {
+    return httpClient.get<StudentLeaderboard>(ENDPOINTS.student.leaderboard);
+  },
+
+  setLeaderboardVisible(visible: boolean): Promise<unknown> {
+    return httpClient.put(ENDPOINTS.student.leaderboardVisibility, { visible });
+  },
+
+  getNotificationPreferences(): Promise<StudentNotificationPreferences> {
+    return httpClient.get<StudentNotificationPreferences>(
+      ENDPOINTS.student.notificationPreferences,
+    );
+  },
+
+  updateNotificationPreferences(payload: StudentNotificationPreferences): Promise<unknown> {
+    return httpClient.put(ENDPOINTS.student.notificationPreferences, payload);
   },
 
   async getCurriculum(slug: string): Promise<StudentCurriculumLevel[]> {

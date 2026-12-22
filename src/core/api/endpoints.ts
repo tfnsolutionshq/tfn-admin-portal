@@ -16,6 +16,10 @@ export const ENDPOINTS = {
     dashboard: '/student/dashboard',
     progress: '/student/progress',
     schedule: '/student/schedule/upcoming',
+    pastSchedule: '/student/schedule/past',
+    leaderboard: '/student/leaderboard',
+    leaderboardVisibility: '/student/leaderboard-visibility',
+    notificationPreferences: '/student/notification-preferences',
     /** Public programme details: `/student/learn/modules` returns no modules until lessons exist. */
     curriculum: (slug: string) => `/programmes/${encodeURIComponent(slug)}`,
     posts: '/student/classroom/posts',

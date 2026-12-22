@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useToast } from '@/app/providers/ToastContext';
 import { ApiError } from '@/core/api';
-import { formatRoleLabel } from '@/core/api/auth.types';
 import { useChangePasswordMutation, useStudentProfileQuery } from '@/hooks/queries';
 import { Av } from '@/shared/components/ui/Avatar';
 import { Loader } from '@/shared/components/ui/Loader';
 import { Card, PageHeader } from '@/shared/components/ui/PageHeader';
 import { LoadError } from './LoadError';
+import { NotificationPreferences } from './NotificationPreferences';
 import { ProfileForm } from './ProfileForm';
 
 export function StuProfilePage() {
@@ -23,7 +23,7 @@ export function StuProfilePage() {
 
   const displayName = user?.name || 'Student';
   const displayEmail = user?.email || '';
-  const roleLabel = formatRoleLabel(user?.roles || ['student']);
+  const contact = [profileQ.data?.phone, profileQ.data?.state].filter(Boolean).join(' · ');
 
   const handlePwChange = async () => {
     const nextErrs: { cur?: string; pw?: string; pw2?: string } = {};
@@ -70,8 +70,12 @@ export function StuProfilePage() {
               <b>{displayName}</b>
               <small>
                 {displayEmail}
-                <br />
-                {roleLabel}
+                {contact && (
+                  <>
+                    <br />
+                    {contact}
+                  </>
+                )}
               </small>
             </span>
           </div>
@@ -86,54 +90,57 @@ export function StuProfilePage() {
           </div>
         </Card>
 
-        <Card title="Change password">
-          <div className="fld">
-            <label htmlFor="stu-cur-pw">Current password</label>
-            <input
-              id="stu-cur-pw"
-              type="password"
-              className="inp"
-              value={cur}
-              onChange={(e) => setCur(e.target.value)}
+        <div>
+          <Card title="Change password">
+            <div className="fld">
+              <label htmlFor="stu-cur-pw">Current password</label>
+              <input
+                id="stu-cur-pw"
+                type="password"
+                className="inp"
+                value={cur}
+                onChange={(e) => setCur(e.target.value)}
+                disabled={changeMut.isPending}
+              />
+              {errs.cur && <span className="emsg">{errs.cur}</span>}
+            </div>
+            <div className="fld">
+              <label htmlFor="stu-new-pw">New password</label>
+              <input
+                id="stu-new-pw"
+                type="password"
+                className="inp"
+                value={pw}
+                onChange={(e) => setPw(e.target.value)}
+                disabled={changeMut.isPending}
+              />
+              <span className="hint">At least 10 characters</span>
+              {errs.pw && <span className="emsg">{errs.pw}</span>}
+            </div>
+            <div className="fld">
+              <label htmlFor="stu-conf-pw">Confirm new password</label>
+              <input
+                id="stu-conf-pw"
+                type="password"
+                className="inp"
+                value={pw2}
+                onChange={(e) => setPw2(e.target.value)}
+                disabled={changeMut.isPending}
+              />
+              {errs.pw2 && <span className="emsg">{errs.pw2}</span>}
+            </div>
+            <button
+              type="button"
+              className="btn btn-brand btn-sm"
+              style={{ marginTop: 12 }}
+              onClick={handlePwChange}
               disabled={changeMut.isPending}
-            />
-            {errs.cur && <span className="emsg">{errs.cur}</span>}
-          </div>
-          <div className="fld">
-            <label htmlFor="stu-new-pw">New password</label>
-            <input
-              id="stu-new-pw"
-              type="password"
-              className="inp"
-              value={pw}
-              onChange={(e) => setPw(e.target.value)}
-              disabled={changeMut.isPending}
-            />
-            <span className="hint">At least 10 characters</span>
-            {errs.pw && <span className="emsg">{errs.pw}</span>}
-          </div>
-          <div className="fld">
-            <label htmlFor="stu-conf-pw">Confirm new password</label>
-            <input
-              id="stu-conf-pw"
-              type="password"
-              className="inp"
-              value={pw2}
-              onChange={(e) => setPw2(e.target.value)}
-              disabled={changeMut.isPending}
-            />
-            {errs.pw2 && <span className="emsg">{errs.pw2}</span>}
-          </div>
-          <button
-            type="button"
-            className="btn btn-brand btn-sm"
-            style={{ marginTop: 12 }}
-            onClick={handlePwChange}
-            disabled={changeMut.isPending}
-          >
-            {changeMut.isPending ? 'Updating…' : 'Update password'}
-          </button>
-        </Card>
+            >
+              {changeMut.isPending ? 'Updating…' : 'Update password'}
+            </button>
+          </Card>
+          <NotificationPreferences />
+        </div>
       </div>
     </>
   );

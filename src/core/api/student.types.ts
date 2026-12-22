@@ -65,6 +65,8 @@ export interface StudentSession {
   starts_at: string;
   ends_at: string;
   cohort?: { id: string; name: string } | null;
+  /** Past classes only; null until attendance has been taken. */
+  attendance?: unknown;
 }
 
 export interface StudentAnnouncement {
@@ -99,11 +101,33 @@ export interface StudentCurriculumLevel {
   modules: { id: string; name: string; description?: string | null }[];
 }
 
+export interface StudentLeaderboardEntry {
+  ref: string;
+  rank: number | null;
+  points: number;
+  /** Missing for students who chose not to be shown. */
+  name?: string | null;
+}
+
+export interface StudentLeaderboard {
+  entries: StudentLeaderboardEntry[];
+  me: { ref: string; rank: number | null; points: number; visible: boolean };
+  top: number;
+}
+
+export interface StudentNotificationPreferences {
+  email: boolean;
+  in_app: boolean;
+  whatsapp: boolean;
+}
+
 export interface StudentDashboard {
   programme: { id: string; name: string; slug: string };
   announcements: StudentAnnouncement[];
   upcoming_sessions: StudentSession[];
   facilitators: { name: string; role: string }[];
+  assignments: { due: unknown[]; overdue: unknown[] };
+  quizzes: { available: unknown[]; in_progress: unknown[] };
   cohort: {
     id: string;
     name: string;

@@ -11,6 +11,10 @@ export const queryKeys = {
     dashboard: () => [...queryKeys.student.all, 'dashboard'] as const,
     progress: () => [...queryKeys.student.all, 'progress'] as const,
     schedule: (page: number) => [...queryKeys.student.all, 'schedule', page] as const,
+    pastSchedule: () => [...queryKeys.student.all, 'schedule', 'past'] as const,
+    leaderboard: () => [...queryKeys.student.all, 'leaderboard'] as const,
+    notificationPreferences: () =>
+      [...queryKeys.student.all, 'notification-preferences'] as const,
     curriculum: (slug: string) => [...queryKeys.student.all, 'curriculum', slug] as const,
     posts: {
       all: ['student', 'posts'] as const,
